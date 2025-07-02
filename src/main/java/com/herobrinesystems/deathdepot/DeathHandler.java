@@ -25,7 +25,7 @@ public class DeathHandler implements Listener {
         this.chestManager = chestManager;
     }
     
-    @EventHandler(priority = EventPriority.HIGH)
+    @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerDeath(PlayerDeathEvent event) {
         Player player = event.getEntity();
         DeathMode mode = configManager.getDeathMode(player, player.getWorld());
@@ -66,6 +66,16 @@ public class DeathHandler implements Listener {
     private void handleDeathChest(PlayerDeathEvent event) {
         Player player = event.getEntity();
         List<ItemStack> drops = new ArrayList<>(event.getDrops());
+        
+        // Debug logging
+        plugin.getLogger().info("Death event drops size: " + event.getDrops().size());
+        plugin.getLogger().info("Copied drops size: " + drops.size());
+        for (int i = 0; i < drops.size(); i++) {
+            ItemStack item = drops.get(i);
+            if (item != null) {
+                plugin.getLogger().info("Item " + i + ": " + item.getType() + " x" + item.getAmount());
+            }
+        }
         
         // Only create chest if there are items to store
         if (!drops.isEmpty()) {

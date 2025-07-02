@@ -4,6 +4,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockState;
 import org.bukkit.block.Chest;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -52,54 +53,122 @@ public class ChestManager implements Listener {
      * @return true if chest was created successfully
      */
     public boolean createDeathChest(Player player, Location location, List<ItemStack> items) {
+        if (items.isEmpty()) {
+            plugin.getLogger().info("No items to store in death chest");
+            return false;
+        }
+        
+        plugin.getLogger().info("Creating death chest with " + items.size() + " items");
+        
         // Find a safe location for the chest
         Location chestLocation = findSafeChestLocation(location);
         if (chestLocation == null) {
+            plugin.getLogger().warning("Could not find safe location for death chest!");
             player.sendMessage(Component.text("Could not find a safe location for death chest near death location", NamedTextColor.RED));
             return false;
         }
         
-        // Place the chest
-        Block block = chestLocation.getBlock();
-        block.setType(Material.CHEST);
+        plugin.getLogger().info("Placing chest at: " + chestLocation.toString());
         
-        // Get the chest and set up its inventory
-        if (block.getState() instanceof Chest chest) {
-            Inventory inventory = chest.getInventory();
+        // NEW APPROACH: Use Bukkit scheduler to place and populate chest
+        // This ensures everything happens in the correct server tick context
+        org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
+            Block block = chestLocation.getBlock();
+            block.setType(Material.CHEST);
             
-            // Add items to chest
-            for (ItemStack item : items) {
-                if (item != null && item.getType() != Material.AIR) {
-                    Map<Integer, ItemStack> leftover = inventory.addItem(item);
-                    if (!leftover.isEmpty()) {
-                        // If chest is full, drop remaining items
-                        for (ItemStack leftoverItem : leftover.values()) {
-                            chestLocation.getWorld().dropItem(chestLocation, leftoverItem);
-                        }
+            plugin.getLogger().info("Chest placed, waiting for state to stabilize...");
+            
+            // Wait one more tick for the chest to fully initialize
+            org.bukkit.Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                Block chestBlock = chestLocation.getBlock();
+                
+                if (chestBlock.getType() != Material.CHEST) {
+                    plugin.getLogger().severe("FAILED: Block is not a chest after placement!");
+                    return;
+                }
+                
+                // Get the chest state using a more reliable method
+                org.bukkit.block.data.BlockData blockData = chestBlock.getBlockData();
+                plugin.getLogger().info("Block data type: " + blockData.getClass().getSimpleName());
+                
+                if (!(chestBlock.getState() instanceof Chest chest)) {
+                    plugin.getLogger().severe("FAILED: Cannot get chest state!");
+                    return;
+                }
+                
+                Inventory inventory = chest.getInventory();
+                plugin.getLogger().info("Got chest inventory, size: " + inventory.getSize());
+                
+                // NEW METHOD: Use inventory holders directly
+                int itemsStored = 0;
+                for (int i = 0; i < items.size() && i < inventory.getSize(); i++) {
+                    ItemStack item = items.get(i);
+                    if (item != null && item.getType() != Material.AIR) {
+                        inventory.setItem(i, item.clone());
+                        itemsStored++;
+                        plugin.getLogger().info("Stored item in slot " + i + ": " + item.getType() + " x" + item.getAmount());
                     }
                 }
-            }
-            
-            // Set chest metadata
-            chest.getPersistentDataContainer().set(ownerKey, PersistentDataType.STRING, player.getUniqueId().toString());
-            chest.getPersistentDataContainer().set(creationTimeKey, PersistentDataType.LONG, System.currentTimeMillis());
-            chest.update();
-            
-            // Track the chest
-            deathChests.put(chestLocation, player.getUniqueId());
-            
-            // Notify player
-            player.sendMessage(Component.text("Your items have been stored in a death chest at ", NamedTextColor.YELLOW)
-                             .append(Component.text(String.format("(%d, %d, %d)", 
-                                   chestLocation.getBlockX(), 
-                                   chestLocation.getBlockY(), 
-                                   chestLocation.getBlockZ()), NamedTextColor.WHITE)));
-            player.sendMessage(Component.text("The chest will be locked to you for 24 hours.", NamedTextColor.GRAY));
-            
-            return true;
-        }
+                
+                // CRITICAL: Don't call update() at all, let Bukkit handle it naturally
+                plugin.getLogger().info("Items stored: " + itemsStored + ". NOT calling update(), letting Bukkit persist naturally.");
+                
+                // Set metadata using the chest's persistent data container
+                chest.getPersistentDataContainer().set(ownerKey, PersistentDataType.STRING, player.getUniqueId().toString());
+                chest.getPersistentDataContainer().set(creationTimeKey, PersistentDataType.LONG, System.currentTimeMillis());
+                
+                // Track the chest
+                deathChests.put(chestLocation, player.getUniqueId());
+                
+                // Notify player
+                player.sendMessage(Component.text("Your items have been stored in a death chest at ", NamedTextColor.YELLOW)
+                                 .append(Component.text(String.format("(%d, %d, %d)", 
+                                       chestLocation.getBlockX(), 
+                                       chestLocation.getBlockY(), 
+                                       chestLocation.getBlockZ()), NamedTextColor.WHITE)));
+                player.sendMessage(Component.text("The chest will be locked to you for 24 hours.", NamedTextColor.GRAY));
+                
+                // Verify after a few more ticks
+                org.bukkit.Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    plugin.getLogger().info("=== NATURAL PERSISTENCE CHECK (5 ticks later) ===");
+                    Block verifyBlock = chestLocation.getBlock();
+                    if (verifyBlock.getState() instanceof Chest verifyChest) {
+                        Inventory verifyInv = verifyChest.getInventory();
+                        int verifyCount = 0;
+                        for (ItemStack content : verifyInv.getContents()) {
+                            if (content != null && content.getType() != Material.AIR) {
+                                verifyCount++;
+                                plugin.getLogger().info("Natural check - Found: " + content.getType() + " x" + content.getAmount());
+                            }
+                        }
+                        plugin.getLogger().info("Natural persistence check: " + verifyCount + " items found");
+                        
+                        if (verifyCount == 0) {
+                            plugin.getLogger().severe("STILL FAILING: Natural persistence approach failed too!");
+                            plugin.getLogger().severe("This might be a Paper/Minecraft version compatibility issue");
+                            
+                            // FINAL ATTEMPT: Try the absolute most basic approach
+                            plugin.getLogger().info("FINAL ATTEMPT: Using InventoryHolder interface...");
+                            org.bukkit.inventory.InventoryHolder holder = verifyChest;
+                            Inventory finalInv = holder.getInventory();
+                            
+                            for (int i = 0; i < items.size() && i < finalInv.getSize(); i++) {
+                                ItemStack item = items.get(i);
+                                if (item != null && item.getType() != Material.AIR) {
+                                    finalInv.setItem(i, item.clone());
+                                }
+                            }
+                            plugin.getLogger().info("Final attempt completed - no update() calls made");
+                        } else {
+                            plugin.getLogger().info("SUCCESS! Natural persistence worked!");
+                        }
+                    }
+                }, 5L);
+                
+            }, 2L); // Wait 2 ticks for chest to initialize
+        });
         
-        return false;
+        return true; // Return true optimistically since we're using async approach
     }
     
     /**
