@@ -1,0 +1,21 @@
+# DeathDepot Configuration
+# Controls what happens to player inventory upon death
+
+# Global death mode for all players in all worlds
+# Valid modes: DEFAULT, RETAIN_INVENTORY, DEATH_CHEST
+global:
+  mode: DEFAULT
+
+# World-specific overrides
+# These override the global setting for specific worlds
+worlds:
+  # world: DEATH_CHEST
+  # world_nether: DEFAULT
+  # world_the_end: RETAIN_INVENTORY
+
+# Player-specific overrides per world
+# These override both global and world settings for specific players
+players:
+  # aacarm:
+  #   world: RETAIN_INVENTORY
+  #   world_nether: DEATH_CHEST

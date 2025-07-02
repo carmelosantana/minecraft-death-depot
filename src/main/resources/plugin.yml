@@ -1,0 +1,21 @@
+name: DeathDepot
+version: '${project.version}'
+main: com.herobrinesystems.deathdepot.DeathDepotPlugin
+api-version: '1.21'
+folia-supported: true
+prefix: DeathDepot
+authors: [Carmelo Santana]
+description: Control what happens to player inventory upon death
+website: https://github.com/carmelosantana/minecraft-death-depot
+
+commands:
+  deathdepot:
+    description: Main DeathDepot command
+    usage: /deathdepot <view|set> [args...]
+    permission: deathdepot.admin
+    aliases: [dd]
+
+permissions:
+  deathdepot.admin:
+    description: Allows access to all DeathDepot admin commands
+    default: op
