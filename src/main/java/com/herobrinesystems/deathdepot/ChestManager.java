@@ -4,7 +4,6 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
-import org.bukkit.block.BlockState;
 import org.bukkit.block.Chest;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -290,6 +289,11 @@ public class ChestManager implements Listener {
             // Chest has expired, it's now public
             player.sendMessage(Component.text("This death chest has expired and is now public.", NamedTextColor.YELLOW));
         }
+        
+        // Check if chest becomes empty after this access and schedule consumption check
+        if (!event.isCancelled()) {
+            scheduleChestConsumptionCheck(chest, player);
+        }
     }
     
     @EventHandler(priority = EventPriority.HIGH)
@@ -332,8 +336,31 @@ public class ChestManager implements Listener {
                              .append(Component.text(hoursLeft + "h " + minutesLeft + "m", NamedTextColor.WHITE))
                              .append(Component.text(" more.", NamedTextColor.RED)));
         } else {
-            // Remove from tracking
+            // Remove from tracking and prevent chest item drop
             deathChests.remove(event.getBlock().getLocation());
+            
+            // Drop the chest contents but not the chest block itself
+            Inventory inventory = chest.getInventory();
+            Location dropLocation = event.getBlock().getLocation().add(0.5, 0.5, 0.5);
+            
+            for (ItemStack item : inventory.getContents()) {
+                if (item != null && item.getType() != Material.AIR) {
+                    event.getBlock().getWorld().dropItemNaturally(dropLocation, item);
+                }
+            }
+            
+            // Clear inventory and prevent ANY drops from this event
+            inventory.clear();
+            event.setDropItems(false);
+            event.setCancelled(true); // Cancel the event entirely to prevent any drops
+            
+            // Manually destroy the block without any drops
+            event.getBlock().setType(Material.AIR);
+            
+            // Notify the player that the death chest has been consumed
+            player.sendMessage(Component.text("The death chest has been consumed and cannot be recovered.", NamedTextColor.YELLOW));
+            
+            plugin.debugLog("Death chest at " + event.getBlock().getLocation() + " was broken and consumed by " + player.getName());
         }
     }
     
@@ -344,5 +371,179 @@ public class ChestManager implements Listener {
         // Death chests are persistent via PersistentDataContainer
         // No additional saving needed
         plugin.getLogger().info("Saved " + deathChests.size() + " death chest records");
+    }
+    
+    /**
+     * Schedule a check to see if the chest should be consumed (destroyed after being emptied)
+     * @param chest The chest to check
+     * @param player The player who accessed the chest
+     */
+    private void scheduleChestConsumptionCheck(Chest chest, Player player) {
+        // Schedule check for next tick to allow inventory changes to process
+        org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
+            checkAndConsumeEmptyChest(chest, player);
+        });
+    }
+    
+    /**
+     * Check if a death chest is empty and consume it if so
+     * @param chest The chest to check
+     * @param player The player who accessed the chest (for notification)
+     */
+    private void checkAndConsumeEmptyChest(Chest chest, Player player) {
+        if (!isDeathChest(chest)) {
+            return;
+        }
+        
+        Inventory inventory = chest.getInventory();
+        boolean isEmpty = true;
+        
+        // Check if chest is truly empty
+        for (ItemStack item : inventory.getContents()) {
+            if (item != null && item.getType() != Material.AIR) {
+                isEmpty = false;
+                break;
+            }
+        }
+        
+        if (isEmpty) {
+            // Chest is empty, consume it
+            Location chestLocation = chest.getLocation();
+            Block chestBlock = chestLocation.getBlock();
+            
+            // Remove from tracking first
+            deathChests.remove(chestLocation);
+            
+            // Clear the chest's persistent data to mark it as no longer a death chest
+            chest.getPersistentDataContainer().remove(ownerKey);
+            chest.getPersistentDataContainer().remove(creationTimeKey);
+            
+            // Destroy the chest block without dropping it
+            chestBlock.setType(Material.AIR);
+            
+            // Notify the player
+            player.sendMessage(Component.text("The death chest has been consumed after retrieving all items.", NamedTextColor.YELLOW));
+            
+            plugin.debugLog("Death chest at " + chestLocation + " was consumed after being emptied by " + player.getName());
+        }
+    }
+    
+    /**
+     * Handle inventory interactions to check for chest consumption
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onInventoryClick(org.bukkit.event.inventory.InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        
+        if (!(event.getInventory().getHolder() instanceof Chest chest)) {
+            return;
+        }
+        
+        if (!isDeathChest(chest)) {
+            return;
+        }
+        
+        // Schedule consumption check after the click is processed
+        org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
+            checkAndConsumeEmptyChest(chest, player);
+        });
+    }
+    
+    /**
+     * Handle inventory close to check for chest consumption
+     */
+    @EventHandler(priority = EventPriority.MONITOR) 
+    public void onInventoryClose(org.bukkit.event.inventory.InventoryCloseEvent event) {
+        if (!(event.getPlayer() instanceof Player player)) {
+            return;
+        }
+        
+        if (!(event.getInventory().getHolder() instanceof Chest chest)) {
+            return;
+        }
+        
+        if (!isDeathChest(chest)) {
+            return;
+        }
+        
+        // Schedule consumption check after inventory is closed
+        org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
+            checkAndConsumeEmptyChest(chest, player);
+        });
+    }
+    
+    /**
+     * Check if a chest is a death chest
+     * @param chest The chest to check
+     * @return true if it's a death chest
+     */
+    private boolean isDeathChest(Chest chest) {
+        return chest.getPersistentDataContainer().has(ownerKey, PersistentDataType.STRING);
+    }
+    
+    /**
+     * Prevent any chest items from dropping from death chests
+     * This is a safety net to catch any drops we might have missed
+     */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onItemDrop(org.bukkit.event.entity.ItemSpawnEvent event) {
+        ItemStack item = event.getEntity().getItemStack();
+        
+        // Check if this is a chest item being dropped
+        if (item.getType() != Material.CHEST) {
+            return;
+        }
+        
+        Location dropLocation = event.getLocation();
+        
+        // Check if there was a death chest at this location recently
+        // We'll check a small radius around the drop location
+        for (Location chestLoc : deathChests.keySet()) {
+            if (chestLoc.getWorld().equals(dropLocation.getWorld()) &&
+                chestLoc.distance(dropLocation) < 2.0) {
+                
+                // This chest item is likely from a death chest, prevent it from spawning
+                event.setCancelled(true);
+                plugin.debugLog("Prevented chest item drop near death chest location at " + dropLocation);
+                return;
+            }
+        }
+    }
+    
+    /**
+     * Additional safety: Prevent death chest blocks from being picked up
+     */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onEntityPickupItem(org.bukkit.event.entity.EntityPickupItemEvent event) {
+        // Only handle player pickups
+        if (!(event.getEntity() instanceof Player player)) {
+            return;
+        }
+        
+        ItemStack item = event.getItem().getItemStack();
+        
+        // Check if this is a chest item
+        if (item.getType() != Material.CHEST) {
+            return;
+        }
+        
+        Location itemLocation = event.getItem().getLocation();
+        
+        // Check if this chest item might be from a death chest
+        for (Location chestLoc : deathChests.keySet()) {
+            if (chestLoc.getWorld().equals(itemLocation.getWorld()) &&
+                chestLoc.distance(itemLocation) < 3.0) {
+                
+                // Remove the item entity to prevent pickup
+                event.getItem().remove();
+                event.setCancelled(true);
+                
+                player.sendMessage(Component.text("Death chest blocks cannot be recovered.", NamedTextColor.RED));
+                plugin.debugLog("Prevented player " + player.getName() + " from picking up death chest item");
+                return;
+            }
+        }
     }
 }
