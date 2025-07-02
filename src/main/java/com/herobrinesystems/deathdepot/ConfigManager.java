@@ -18,6 +18,7 @@ public class ConfigManager {
     private DeathMode globalMode;
     private final Map<String, DeathMode> worldModes;
     private final Map<String, Map<UUID, DeathMode>> playerModes;
+    private int debugLevel;
     
     public ConfigManager(DeathDepotPlugin plugin) {
         this.plugin = plugin;
@@ -38,6 +39,13 @@ public class ConfigManager {
         } catch (IllegalArgumentException e) {
             plugin.getLogger().warning("Invalid global mode '" + globalModeStr + "', using DEFAULT");
             globalMode = DeathMode.DEFAULT;
+        }
+        
+        // Load debug level
+        debugLevel = config.getInt("debug.level", 1);
+        if (debugLevel < 0 || debugLevel > 2) {
+            plugin.getLogger().warning("Invalid debug level '" + debugLevel + "', using 1");
+            debugLevel = 1;
         }
         
         // Load world modes
@@ -84,7 +92,8 @@ public class ConfigManager {
         
         plugin.getLogger().info("Configuration loaded: Global=" + globalMode.getDisplayName() + 
                                ", Worlds=" + worldModes.size() + 
-                               ", Players=" + playerModes.size());
+                               ", Players=" + playerModes.size() +
+                               ", Debug Level=" + debugLevel);
     }
     
     /**
@@ -150,6 +159,27 @@ public class ConfigManager {
         plugin.saveConfig();
     }
     
+    /**
+     * Get the current debug level
+     * @return The debug level (0-2)
+     */
+    public int getDebugLevel() {
+        return debugLevel;
+    }
+    
+    /**
+     * Set the debug level
+     * @param level The debug level (0-2)
+     */
+    public void setDebugLevel(int level) {
+        if (level < 0 || level > 2) {
+            throw new IllegalArgumentException("Debug level must be 0, 1, or 2");
+        }
+        this.debugLevel = level;
+        plugin.getConfig().set("debug.level", level);
+        plugin.saveConfig();
+    }
+
     /**
      * Get all player configurations
      * @return Map of player names to their world-specific modes

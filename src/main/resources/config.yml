@@ -6,6 +6,13 @@
 global:
   mode: DEFAULT
 
+# Debug logging level
+# 0 = No debug logging
+# 1 = Basic logging (success/failure only) - DEFAULT
+# 2 = Verbose logging (detailed step-by-step)
+debug:
+  level: 1
+
 # World-specific overrides
 # These override the global setting for specific worlds
 worlds:

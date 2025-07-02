@@ -200,6 +200,70 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
      * Handle the debug command
      */
     private void handleDebug(CommandSender sender, String[] args) {
+        if (args.length < 2) {
+            sender.sendMessage(Component.text("Usage:", NamedTextColor.YELLOW));
+            sender.sendMessage(Component.text("  /deathdepot debug level [0-2]", NamedTextColor.GRAY)
+                             .append(Component.text(" - View or set debug logging level", NamedTextColor.WHITE)));
+            sender.sendMessage(Component.text("  /deathdepot debug test-chest", NamedTextColor.GRAY)
+                             .append(Component.text(" - Create test death chest (players only)", NamedTextColor.WHITE)));
+            return;
+        }
+        
+        switch (args[1].toLowerCase()) {
+            case "level" -> handleDebugLevel(sender, args);
+            case "test-chest" -> handleTestChest(sender, args);
+            default -> {
+                sender.sendMessage(Component.text("Unknown debug command: " + args[1], NamedTextColor.RED));
+                sender.sendMessage(Component.text("Use /deathdepot debug for help", NamedTextColor.GRAY));
+            }
+        }
+    }
+    
+    /**
+     * Handle debug level command
+     */
+    private void handleDebugLevel(CommandSender sender, String[] args) {
+        if (args.length == 2) {
+            // Show current debug level
+            int currentLevel = configManager.getDebugLevel();
+            String levelDesc = switch (currentLevel) {
+                case 0 -> "No debug logging";
+                case 1 -> "Basic logging (success/failure)";
+                case 2 -> "Verbose logging (detailed steps)";
+                default -> "Unknown";
+            };
+            
+            sender.sendMessage(Component.text("Current debug level: ", NamedTextColor.YELLOW)
+                             .append(Component.text(currentLevel + " - " + levelDesc, NamedTextColor.WHITE)));
+        } else if (args.length == 3) {
+            // Set debug level
+            try {
+                int newLevel = Integer.parseInt(args[2]);
+                configManager.setDebugLevel(newLevel);
+                
+                String levelDesc = switch (newLevel) {
+                    case 0 -> "No debug logging";
+                    case 1 -> "Basic logging (success/failure)";
+                    case 2 -> "Verbose logging (detailed steps)";
+                    default -> "Unknown";
+                };
+                
+                sender.sendMessage(Component.text("Debug level set to: ", NamedTextColor.GREEN)
+                                 .append(Component.text(newLevel + " - " + levelDesc, NamedTextColor.WHITE)));
+            } catch (NumberFormatException e) {
+                sender.sendMessage(Component.text("Invalid debug level. Use 0, 1, or 2", NamedTextColor.RED));
+            } catch (IllegalArgumentException e) {
+                sender.sendMessage(Component.text(e.getMessage(), NamedTextColor.RED));
+            }
+        } else {
+            sender.sendMessage(Component.text("Usage: /deathdepot debug level [0-2]", NamedTextColor.YELLOW));
+        }
+    }
+    
+    /**
+     * Handle test chest command
+     */
+    private void handleTestChest(CommandSender sender, String[] args) {
         if (!(sender instanceof Player)) {
             sender.sendMessage(Component.text("This command can only be used by players", NamedTextColor.RED));
             return;
@@ -207,34 +271,25 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
         
         Player player = (Player) sender;
         
-        if (args.length < 2) {
-            sender.sendMessage(Component.text("Usage: /deathdepot debug <test-chest>", NamedTextColor.YELLOW));
+        // Create a test death chest with player's current inventory
+        List<ItemStack> items = new ArrayList<>();
+        for (ItemStack item : player.getInventory().getContents()) {
+            if (item != null && item.getType() != org.bukkit.Material.AIR) {
+                items.add(item.clone());
+            }
+        }
+        
+        if (items.isEmpty()) {
+            sender.sendMessage(Component.text("You have no items to test with!", NamedTextColor.RED));
             return;
         }
         
-        if (args[1].equals("test-chest")) {
-            // Create a test death chest with player's current inventory
-            List<ItemStack> items = new ArrayList<>();
-            for (ItemStack item : player.getInventory().getContents()) {
-                if (item != null && item.getType() != org.bukkit.Material.AIR) {
-                    items.add(item.clone());
-                }
-            }
-            
-            if (items.isEmpty()) {
-                sender.sendMessage(Component.text("You have no items to test with!", NamedTextColor.RED));
-                return;
-            }
-            
-            sender.sendMessage(Component.text("Creating test death chest with " + items.size() + " items...", NamedTextColor.YELLOW));
-            boolean success = plugin.getChestManager().createDeathChest(player, player.getLocation(), items);
-            if (success) {
-                sender.sendMessage(Component.text("Test death chest created successfully!", NamedTextColor.GREEN));
-            } else {
-                sender.sendMessage(Component.text("Failed to create test death chest", NamedTextColor.RED));
-            }
+        sender.sendMessage(Component.text("Creating test death chest with " + items.size() + " items...", NamedTextColor.YELLOW));
+        boolean success = plugin.getChestManager().createDeathChest(player, player.getLocation(), items);
+        if (success) {
+            sender.sendMessage(Component.text("Test death chest created successfully!", NamedTextColor.GREEN));
         } else {
-            sender.sendMessage(Component.text("Usage: /deathdepot debug <test-chest>", NamedTextColor.YELLOW));
+            sender.sendMessage(Component.text("Failed to create test death chest", NamedTextColor.RED));
         }
     }
     
@@ -251,12 +306,16 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
                          .append(Component.text(" - Set death mode for a world", NamedTextColor.GRAY)));
         sender.sendMessage(Component.text("/deathdepot set player <player> <world> <mode>", NamedTextColor.YELLOW)
                          .append(Component.text(" - Set death mode for a player in a world", NamedTextColor.GRAY)));
+        sender.sendMessage(Component.text("/deathdepot debug level [0-2]", NamedTextColor.YELLOW)
+                         .append(Component.text(" - View/set debug logging level", NamedTextColor.GRAY)));
         sender.sendMessage(Component.text("/deathdepot debug test-chest", NamedTextColor.YELLOW)
                          .append(Component.text(" - Create test death chest with your inventory", NamedTextColor.GRAY)));
         sender.sendMessage(Component.text("/deathdepot reload", NamedTextColor.YELLOW)
                          .append(Component.text(" - Reload configuration", NamedTextColor.GRAY)));
         sender.sendMessage(Component.text("Available modes: ", NamedTextColor.AQUA)
                          .append(Component.text("default, retain_inventory, death_chest", NamedTextColor.WHITE)));
+        sender.sendMessage(Component.text("Debug levels: ", NamedTextColor.AQUA)
+                         .append(Component.text("0=None, 1=Basic (default), 2=Verbose", NamedTextColor.WHITE)));
     }
     
     @Override
@@ -270,7 +329,9 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
         if (args.length == 1) {
             completions.addAll(Arrays.asList("view", "set", "reload", "debug", "help"));
         } else if (args.length == 2 && "debug".equals(args[0].toLowerCase())) {
-            completions.add("test-chest");
+            completions.addAll(Arrays.asList("level", "test-chest"));
+        } else if (args.length == 3 && "debug".equals(args[0].toLowerCase()) && "level".equals(args[1].toLowerCase())) {
+            completions.addAll(Arrays.asList("0", "1", "2"));
         } else if (args.length == 2 && "set".equals(args[0].toLowerCase())) {
             completions.addAll(Arrays.asList("server", "world", "player"));
         } else if (args.length == 3 && "set".equals(args[0].toLowerCase())) {

@@ -98,4 +98,32 @@ public class DeathDepotPlugin extends JavaPlugin {
         configManager.loadConfig();
         logger.info("Configuration reloaded!");
     }
+    
+    /**
+     * Log a debug message if debug level is 1 or higher (basic logging)
+     * @param message The message to log
+     */
+    public void debugLog(String message) {
+        if (configManager != null && configManager.getDebugLevel() >= 1) {
+            logger.info("[DEBUG] " + message);
+        }
+    }
+    
+    /**
+     * Log a verbose debug message if debug level is 2 (verbose logging)
+     * @param message The message to log
+     */
+    public void verboseLog(String message) {
+        if (configManager != null && configManager.getDebugLevel() >= 2) {
+            logger.info("[VERBOSE] " + message);
+        }
+    }
+    
+    /**
+     * Get the current debug level
+     * @return The debug level (0-2)
+     */
+    public int getDebugLevel() {
+        return configManager != null ? configManager.getDebugLevel() : 1;
+    }
 }

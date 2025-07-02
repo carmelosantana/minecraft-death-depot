@@ -54,11 +54,11 @@ public class ChestManager implements Listener {
      */
     public boolean createDeathChest(Player player, Location location, List<ItemStack> items) {
         if (items.isEmpty()) {
-            plugin.getLogger().info("No items to store in death chest");
+            plugin.verboseLog("No items to store in death chest");
             return false;
         }
         
-        plugin.getLogger().info("Creating death chest with " + items.size() + " items");
+        plugin.verboseLog("Creating death chest with " + items.size() + " items");
         
         // Find a safe location for the chest
         Location chestLocation = findSafeChestLocation(location);
@@ -68,7 +68,7 @@ public class ChestManager implements Listener {
             return false;
         }
         
-        plugin.getLogger().info("Placing chest at: " + chestLocation.toString());
+        plugin.verboseLog("Placing chest at: " + chestLocation.toString());
         
         // NEW APPROACH: Use Bukkit scheduler to place and populate chest
         // This ensures everything happens in the correct server tick context
@@ -76,7 +76,7 @@ public class ChestManager implements Listener {
             Block block = chestLocation.getBlock();
             block.setType(Material.CHEST);
             
-            plugin.getLogger().info("Chest placed, waiting for state to stabilize...");
+            plugin.verboseLog("Chest placed, waiting for state to stabilize...");
             
             // Wait one more tick for the chest to fully initialize
             org.bukkit.Bukkit.getScheduler().runTaskLater(plugin, () -> {
@@ -89,7 +89,7 @@ public class ChestManager implements Listener {
                 
                 // Get the chest state using a more reliable method
                 org.bukkit.block.data.BlockData blockData = chestBlock.getBlockData();
-                plugin.getLogger().info("Block data type: " + blockData.getClass().getSimpleName());
+                plugin.verboseLog("Block data type: " + blockData.getClass().getSimpleName());
                 
                 if (!(chestBlock.getState() instanceof Chest chest)) {
                     plugin.getLogger().severe("FAILED: Cannot get chest state!");
@@ -97,7 +97,7 @@ public class ChestManager implements Listener {
                 }
                 
                 Inventory inventory = chest.getInventory();
-                plugin.getLogger().info("Got chest inventory, size: " + inventory.getSize());
+                plugin.verboseLog("Got chest inventory, size: " + inventory.getSize());
                 
                 // NEW METHOD: Use inventory holders directly
                 int itemsStored = 0;
@@ -106,12 +106,12 @@ public class ChestManager implements Listener {
                     if (item != null && item.getType() != Material.AIR) {
                         inventory.setItem(i, item.clone());
                         itemsStored++;
-                        plugin.getLogger().info("Stored item in slot " + i + ": " + item.getType() + " x" + item.getAmount());
+                        plugin.verboseLog("Stored item in slot " + i + ": " + item.getType() + " x" + item.getAmount());
                     }
                 }
                 
                 // CRITICAL: Don't call update() at all, let Bukkit handle it naturally
-                plugin.getLogger().info("Items stored: " + itemsStored + ". NOT calling update(), letting Bukkit persist naturally.");
+                plugin.verboseLog("Items stored: " + itemsStored + ". NOT calling update(), letting Bukkit persist naturally.");
                 
                 // Set metadata using the chest's persistent data container
                 chest.getPersistentDataContainer().set(ownerKey, PersistentDataType.STRING, player.getUniqueId().toString());
@@ -130,7 +130,7 @@ public class ChestManager implements Listener {
                 
                 // Verify after a few more ticks
                 org.bukkit.Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                    plugin.getLogger().info("=== NATURAL PERSISTENCE CHECK (5 ticks later) ===");
+                    plugin.verboseLog("=== NATURAL PERSISTENCE CHECK (5 ticks later) ===");
                     Block verifyBlock = chestLocation.getBlock();
                     if (verifyBlock.getState() instanceof Chest verifyChest) {
                         Inventory verifyInv = verifyChest.getInventory();
@@ -138,17 +138,17 @@ public class ChestManager implements Listener {
                         for (ItemStack content : verifyInv.getContents()) {
                             if (content != null && content.getType() != Material.AIR) {
                                 verifyCount++;
-                                plugin.getLogger().info("Natural check - Found: " + content.getType() + " x" + content.getAmount());
+                                plugin.verboseLog("Natural check - Found: " + content.getType() + " x" + content.getAmount());
                             }
                         }
-                        plugin.getLogger().info("Natural persistence check: " + verifyCount + " items found");
+                        plugin.verboseLog("Natural persistence check: " + verifyCount + " items found");
                         
                         if (verifyCount == 0) {
                             plugin.getLogger().severe("STILL FAILING: Natural persistence approach failed too!");
                             plugin.getLogger().severe("This might be a Paper/Minecraft version compatibility issue");
                             
                             // FINAL ATTEMPT: Try the absolute most basic approach
-                            plugin.getLogger().info("FINAL ATTEMPT: Using InventoryHolder interface...");
+                            plugin.verboseLog("FINAL ATTEMPT: Using InventoryHolder interface...");
                             org.bukkit.inventory.InventoryHolder holder = verifyChest;
                             Inventory finalInv = holder.getInventory();
                             
@@ -158,9 +158,9 @@ public class ChestManager implements Listener {
                                     finalInv.setItem(i, item.clone());
                                 }
                             }
-                            plugin.getLogger().info("Final attempt completed - no update() calls made");
+                            plugin.verboseLog("Final attempt completed - no update() calls made");
                         } else {
-                            plugin.getLogger().info("SUCCESS! Natural persistence worked!");
+                            plugin.debugLog("SUCCESS! Death chest created with " + verifyCount + " items");
                         }
                     }
                 }, 5L);
