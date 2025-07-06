@@ -11,17 +11,8 @@
   - [Admin Commands (Permission: `deathdepot.admin`)](#admin-commands-permission-deathdepotadmin)
   - [Command Aliases](#command-aliases)
 - [Permissions](#permissions)
-- [Development](#development)
-  - [Prerequisites](#prerequisites)
-  - [Development Commands](#development-commands)
-- [Testing](#testing)
-  - [Manual Testing Scenarios](#manual-testing-scenarios)
-  - [Automated Testing](#automated-testing)
-- [Troubleshooting](#troubleshooting)
-  - [Common Issues](#common-issues)
 - [Contributing](#contributing)
-  - [Guidelines](#guidelines)
-  - [Prerequisites](#prerequisites-1)
+  - [Developer Quick Start](#developer-quick-start)
 - [Learn AI Powered Plugin Development](#learn-ai-powered-plugin-development)
   - [What You'll Learn](#what-youll-learn)
   - [Course Topics](#course-topics)
@@ -144,130 +135,31 @@ players:
 |------------|-------------|---------|
 | `deathdepot.admin` | Access to all DeathDepot commands | op |
 
-## Development
+## Contributing
 
-### Prerequisites
+Please review [Contributing Guidelines](./CONTRIBUTING.md) for developer documentation. Including;
 
-- Java 21+
-- Maven 3.6+
-- Docker (for testing)
+- Development environment setup
+- Code standards and testing procedures
+- Pull request process
+- Server management and Docker support
+- Troubleshooting
 
-### Development Commands
+### Developer Quick Start
 
 ```bash
-# Show all available commands
-make help
-
 # Set up development environment
 make setup
 
-# Build plugin
-make build
-
-# Start development server
-make start
-
-# Install plugin and restart server
+# Quick development cycle
 make dev
 
 # Run tests
 make test
 
-# View server logs
-make logs
-
-# Debug plugin interactively
-make debug
-
-# Test in Docker container
+# Test in Docker
 make docker-test
 ```
-
-## Testing
-
-### Manual Testing Scenarios
-
-| Mode | Expected Behavior |
-|------|------------------|
-| `DEFAULT` | Vanilla item drop behavior |
-| `RETAIN_INVENTORY` | No item drops, player keeps inventory |
-| `DEATH_CHEST` | Chest placed at death location, locked to player 24h |
-
-### Automated Testing
-
-```bash
-# Run unit tests
-make test
-
-# Test in Docker environment
-make docker-test
-
-# Interactive testing with debug script
-make debug
-```
-
-## Troubleshooting
-
-### Common Issues
-
-**Plugin not loading**
-
-
-```bash
-# Check Java version (requires 21+)
-java -version
-
-# Check server logs
-make logs
-
-# Verify plugin file exists
-ls -la server/plugins/
-```
-
-**Commands not working**
-
-```bash
-# Check permissions
-/deathdepot view
-
-# Reload configuration
-/deathdepot reload
-
-# Check for errors in logs
-make logs
-```
-
-**Death chests not working**
-
-```bash
-# Verify mode is set correctly
-/deathdepot view
-
-# Check for placement conflicts
-# Death chests need solid ground and air space
-```
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/new-feature`
-3. Make your changes and test thoroughly
-4. Run tests: `make test`
-5. Test in Docker: `make docker-test`
-6. Submit a pull request
-
-### Guidelines
-
-- Follow existing code style
-- Add tests for new features
-- Update documentation as needed
-- Test on both local server and Docker
-- Ensure compatibility with Paper 1.21.6+
-
-### Prerequisites
-
-- **Server**: Paper 1.21.6+
-- **Java**: 21 or higher
 
 ## Learn AI Powered Plugin Development
 
