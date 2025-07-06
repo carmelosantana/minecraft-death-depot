@@ -4,13 +4,13 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <groupId>com.herobrinesystems</groupId>
+    <groupId>farm.xp</groupId>
     <artifactId>death-depot</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
     <packaging>jar</packaging>
 
     <name>DeathDepot</name>
-    <description>Control what happens to player inventory upon death</description>
+    <description>Control what happens to player inventory upon death.</description>
     <url>https://github.com/carmelosantana/minecraft-death-depot</url>
 
     <properties>
