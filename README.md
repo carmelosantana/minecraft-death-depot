@@ -1,29 +1,56 @@
-# 💀 DeathDepot
+# 💀 Death Depot
 
-**DeathDepot** gives server admins powerful control over what happens to a player's inventory upon death. Choose between **vanilla drops**, **inventory retention**, or a secure **death chest**. Configure rules globally, per world, or even per player per world to prevent griefing, exploitation, and accidental item loss.
+**Death Depot** gives server admins powerful control over what happens to a player's inventory upon death. Choose between **vanilla drops**, **inventory retention**, or a secure **death chest**. Configure rules globally, per world, or even per player per world to prevent griefing, exploitation, and accidental item loss.
 
-## 🔧 Features
+- [Features](#features)
+- [Quick Start](#quick-start)
+  - [Building the Plugin](#building-the-plugin)
+  - [Basic Usage](#basic-usage)
+- [Configuration](#configuration)
+- [Commands](#commands)
+  - [Admin Commands (Permission: `deathdepot.admin`)](#admin-commands-permission-deathdepotadmin)
+  - [Command Aliases](#command-aliases)
+- [Permissions](#permissions)
+- [Development](#development)
+  - [Prerequisites](#prerequisites)
+  - [Development Commands](#development-commands)
+- [Testing](#testing)
+  - [Manual Testing Scenarios](#manual-testing-scenarios)
+  - [Automated Testing](#automated-testing)
+- [Troubleshooting](#troubleshooting)
+  - [Common Issues](#common-issues)
+- [Contributing](#contributing)
+  - [Guidelines](#guidelines)
+  - [Prerequisites](#prerequisites-1)
+- [Learn AI Powered Plugin Development](#learn-ai-powered-plugin-development)
+  - [What You'll Learn](#what-youll-learn)
+  - [Course Topics](#course-topics)
+  - [Booking Information](#booking-information)
+    - [1-on-1 Coaching Sessions Available](#1-on-1-coaching-sessions-available)
+    - [What's Included](#whats-included)
+  - [Get Started](#get-started)
+- [License](#license)
 
-* ✨ Support for three death modes:
-  * `DEFAULT`: Vanilla item drop behavior
-  * `RETAIN_INVENTORY`: Player keeps all items on death
-  * `DEATH_CHEST`: Items are placed in a secure chest at the death location
+## Features
 
-* 🌐 Configurable on three levels:
-  * **Global** (entire server)
-  * **Per World**
-  * **Per Player per World**
+- ✨ Support for three death modes:
+  - `DEFAULT`: Vanilla item drop behavior
+  - `RETAIN_INVENTORY`: Player keeps all items on death
+  - `DEATH_CHEST`: Items are placed in a secure chest at the death location
+- 🌐 Configurable on three levels:
+  - **Global** (entire server)
+  - **Per World**
+  - **Per Player per World**
+- 🔒 Death Chest Details:
+  - Items placed in a chest at the player's death location
+  - Chest is locked to the player for 24 hours
+  - Chest bypasses item despawn rules
+  - After 24 hours, chest becomes public or breaks (configurable)
 
-* 🔒 Death Chest Details:
-  * Items placed in a chest at the player's death location
-  * Chest is locked to the player for 24 hours
-  * Chest bypasses item despawn rules
-  * After 24 hours, chest becomes public or breaks (configurable)
+- 🧾 Lightweight YAML config file (no database required)
+- ↻ Precedence hierarchy: `Player > World > Global > DEFAULT`
 
-* 🧾 Lightweight YAML config file (no database required)
-* ↻ Precedence hierarchy: `Player > World > Global > DEFAULT`
-
-## 🚀 Quick Start
+## Quick Start
 
 ### Building the Plugin
 
@@ -58,7 +85,7 @@ make dev
 /deathdepot set player aacarm world retain_inventory
 ```
 
-## 🧰 Configuration
+## Configuration
 
 Configuration file: `plugins/DeathDepot/config.yml`
 
@@ -81,11 +108,12 @@ players:
 ```
 
 **Available Modes**:
-* `DEFAULT` - Vanilla behavior (items drop on death)
-* `RETAIN_INVENTORY` - Player keeps items in inventory
-* `DEATH_CHEST` - Items stored in secure chest at death location
 
-## 💬 Commands
+- `DEFAULT` - Vanilla behavior (items drop on death)
+- `RETAIN_INVENTORY` - Player keeps items in inventory
+- `DEATH_CHEST` - Items stored in secure chest at death location
+
+## Commands
 
 ### Admin Commands (Permission: `deathdepot.admin`)
 
@@ -107,30 +135,22 @@ players:
 ```
 
 ### Command Aliases
-* `/dd` - Short alias for `/deathdepot`
 
-## 🔑 Permissions
+- `/dd` - Short alias for `/deathdepot`
+
+## Permissions
 
 | Permission | Description | Default |
 |------------|-------------|---------|
 | `deathdepot.admin` | Access to all DeathDepot commands | op |
 
-## 📆 Compatibility
-
-* ✅ Minecraft Java 1.21+
-* ✅ Paper 1.21.6+ (recommended)
-* ✅ Spigot 1.21+
-* ✅ Bukkit 1.21+
-* ✅ Supports Geyser and Floodgate
-* 🚫 No database required
-
-## 🛠️ Development
+## Development
 
 ### Prerequisites
 
-* Java 21+
-* Maven 3.6+
-* Docker (for testing)
+- Java 21+
+- Maven 3.6+
+- Docker (for testing)
 
 ### Development Commands
 
@@ -163,28 +183,7 @@ make debug
 make docker-test
 ```
 
-### Project Structure
-
-```
-minecraft-death-depot/
-├── src/main/java/com/herobrinesystems/deathdepot/
-│   ├── DeathDepotPlugin.java      # Main plugin class
-│   ├── DeathMode.java             # Death mode enum
-│   ├── ConfigManager.java         # Configuration management
-│   ├── DeathHandler.java          # Death event handler
-│   ├── ChestManager.java          # Death chest management
-│   └── DeathDepotCommand.java     # Command handler
-├── src/main/resources/
-│   ├── plugin.yml                 # Plugin metadata
-│   └── config.yml                 # Default configuration
-├── server/                        # Development server files
-├── Makefile                       # Development commands
-├── server-manager.sh              # Server management script
-├── docker-compose.yml             # Docker configuration
-└── README.md                      # This file
-```
-
-## 🧚 Testing
+## Testing
 
 ### Manual Testing Scenarios
 
@@ -207,18 +206,13 @@ make docker-test
 make debug
 ```
 
-### Testing with Admin User
-
-The development server includes a pre-configured admin user:
-* **Username**: `aacarm`
-* **UUID**: `d3913990-c626-43d2-ad0f-80b688e81322`
-* **Permissions**: Full OP access
-
-## 🐛 Troubleshooting
+## Troubleshooting
 
 ### Common Issues
 
 **Plugin not loading**
+
+
 ```bash
 # Check Java version (requires 21+)
 java -version
@@ -231,6 +225,7 @@ ls -la server/plugins/
 ```
 
 **Commands not working**
+
 ```bash
 # Check permissions
 /deathdepot view
@@ -243,6 +238,7 @@ make logs
 ```
 
 **Death chests not working**
+
 ```bash
 # Verify mode is set correctly
 /deathdepot view
@@ -251,38 +247,74 @@ make logs
 # Death chests need solid ground and air space
 ```
 
-## 🤝 Contributing
+## Contributing
 
 1. Fork the repository
-2. Create a feature branch
-3. Follow the coding guidelines in `CONTRIBUTE-plugin-dev.md`
-4. Test your changes with `make test`
-5. Submit a pull request
+2. Create a feature branch: `git checkout -b feature/new-feature`
+3. Make your changes and test thoroughly
+4. Run tests: `make test`
+5. Test in Docker: `make docker-test`
+6. Submit a pull request
 
-### Code Style
+### Guidelines
 
-* Use `Component.text()` with `NamedTextColor` for console messages
-* Follow the color scheme: Gold for titles, Yellow for commands, Gray for descriptions
-* Include comprehensive error handling
-* Write unit tests for new features
+- Follow existing code style
+- Add tests for new features
+- Update documentation as needed
+- Test on both local server and Docker
+- Ensure compatibility with Paper 1.21.6+
 
-## 📜 License
+### Prerequisites
 
-Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)
+- **Server**: Paper 1.21.6+
+- **Java**: 21 or higher
 
-## 👤 Author
+## Learn AI Powered Plugin Development
 
-**Carmelo Santana**
-* GitHub: [@carmelosantana](https://github.com/carmelosantana)
-* Server: `play.hv2.world`
-* Website: [hv2.world](https://hv2.world)
+**Want to build your own Minecraft plugins?** I built our plugin collection using generative AI, and I can teach you how to do the same!
 
-## 🙏 Acknowledgments
+### What You'll Learn
 
-* Paper team for the excellent server software
-* Bukkit/Spigot community for the plugin API
-* Contributors and testers
+- **AI Assisted Coding**: How to effectively use AI tools like GitHub Copilot, ChatGPT, and Claude for plugin development
+- **Plugin Architecture**: Best practices for structuring robust, maintainable Minecraft plugins
+- **Modern Development**: Paper API, Maven build systems, Docker testing, and CI/CD workflows
+- **Problem Solving**: How to break down complex features into manageable tasks
+- **Code Quality**: Testing, debugging, and optimizing AI generated code
 
----
+### Course Topics
 
-*Built with ❤️ for the Minecraft community*
+- **Getting Started**: Setting up your AI development environment
+- **Plugin Fundamentals**: Events, commands, configuration, and permissions
+- **Advanced Features**: Custom items, recipes, data persistence, and performance optimization
+- **Testing & Deployment**: Docker containers, server management, and release workflows
+- **Real Projects**: Build actual plugins from concept to completion
+
+### Booking Information
+
+#### 1-on-1 Coaching Sessions Available
+
+- **Duration**: 1-2 hour sessions
+- **Format**: Screen share coding sessions via video call
+- **Family Friendly**: Parents are welcome and encouraged to join sessions, especially for younger students and curious parents wanting to learn alongside their children.
+
+#### What's Included
+
+- ✅ Live coding demonstration
+- ✅ AI prompt engineering techniques
+- ✅ Complete project setup and tooling
+- ✅ Plugin publishing and distribution
+- ✅ Follow up support and code review
+
+### Get Started
+
+Ready to accelerate your development with AI?
+
+- **[Schedule your call](https://cal.com/carmelosantana/learn-minecraft-with-ai)** - Book a session today!
+- **[Discord](https://discord.gg/udbJu8Sbyj)** - Ask questions, see examples.
+- **Public SMP Server** - Join us at `play.xp.farm` and test our plugins live!
+
+*Turn your plugin ideas into reality in hours, not weeks!*
+
+## License
+
+This project is licensed under the [Creative Commons Attribution-NonCommercial 4.0 International License](https://creativecommons.org/licenses/by-nc/4.0/).
