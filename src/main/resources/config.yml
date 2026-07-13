@@ -22,7 +22,16 @@ worlds:
 
 # Player-specific overrides per world
 # These override both global and world settings for specific players
+# Supports both player names and UUIDs for precise identification
+# For Bedrock players using Geyser, use the name WITHOUT the '.' prefix
+# Example: For a Bedrock player ".MyPlayer", configure as "MyPlayer"
 players:
+  # By player name (works for both Java and Bedrock players):
   # aacarm:
+  #   world: RETAIN_INVENTORY
+  #   world_nether: DEATH_CHEST
+
+  # By UUID (most precise, recommended for important configurations):
+  # 12345678-1234-1234-1234-123456789012:
   #   world: RETAIN_INVENTORY
   #   world_nether: DEATH_CHEST

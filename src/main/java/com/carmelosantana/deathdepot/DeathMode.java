@@ -1,4 +1,4 @@
-package com.herobrinesystems.deathdepot;
+package com.carmelosantana.deathdepot;
 
 /**
  * Represents the different modes for handling player death
@@ -8,17 +8,17 @@ public enum DeathMode {
      * Default vanilla behavior - items drop on death
      */
     DEFAULT,
-    
+
     /**
      * Player retains all items in inventory upon death
      */
     RETAIN_INVENTORY,
-    
+
     /**
      * Items are placed in a secure chest at death location
      */
     DEATH_CHEST;
-    
+
     /**
      * Parse a string to a DeathMode, case-insensitive
      * @param mode The string to parse
@@ -29,7 +29,7 @@ public enum DeathMode {
         if (mode == null) {
             throw new IllegalArgumentException("Mode cannot be null");
         }
-        
+
         return switch (mode.toUpperCase()) {
             case "DEFAULT" -> DEFAULT;
             case "RETAIN_INVENTORY", "RETAIN" -> RETAIN_INVENTORY;
@@ -37,7 +37,7 @@ public enum DeathMode {
             default -> throw new IllegalArgumentException("Invalid death mode: " + mode);
         };
     }
-    
+
     /**
      * Get the display name for this mode
      * @return User-friendly display name
@@ -49,7 +49,7 @@ public enum DeathMode {
             case DEATH_CHEST -> "Death Chest";
         };
     }
-    
+
     /**
      * Get the command-friendly name for this mode
      * @return Command-friendly name (lowercase with underscores)

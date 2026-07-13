@@ -14,12 +14,12 @@
 - [Contributing](#contributing)
   - [Developer Quick Start](#developer-quick-start)
 - [Learn AI Powered Plugin Development](#learn-ai-powered-plugin-development)
-  - [What You'll Learn](#what-youll-learn)
-  - [Course Topics](#course-topics)
-  - [Booking Information](#booking-information)
-    - [1-on-1 Coaching Sessions Available](#1-on-1-coaching-sessions-available)
-    - [What's Included](#whats-included)
-  - [Get Started](#get-started)
+  - [What You're Gonna Learn (If You Pay Attention)](#what-youre-gonna-learn-if-you-pay-attention)
+  - [What We're Gonna Cover](#what-were-gonna-cover)
+  - [How to Book a Session (Business Details)](#how-to-book-a-session-business-details)
+    - [Private Consultation Available](#private-consultation-available)
+    - [What You Get for Your Money](#what-you-get-for-your-money)
+  - [Ready to Get Started?](#ready-to-get-started)
 - [License](#license)
 
 ## Features
@@ -163,49 +163,49 @@ make docker-test
 
 ## Learn AI Powered Plugin Development
 
-**Want to build your own Minecraft plugins?** I built our plugin collection using generative AI, and I can teach you how to do the same!
+**Listen here, you wannabe developers...** You want to build your own Minecraft plugins? Fuhgeddaboutit - I already did the heavy lifting with this whole AI thing, and now I'm gonna teach you mooks how to do it right!
 
-### What You'll Learn
+### What You're Gonna Learn (If You Pay Attention)
 
-- **AI Assisted Coding**: How to effectively use AI tools like GitHub Copilot, ChatGPT, and Claude for plugin development
-- **Plugin Architecture**: Best practices for structuring robust, maintainable Minecraft plugins
-- **Modern Development**: Paper API, Maven build systems, Docker testing, and CI/CD workflows
-- **Problem Solving**: How to break down complex features into manageable tasks
-- **Code Quality**: Testing, debugging, and optimizing AI generated code
+- **AI Assisted Coding**: How to make these computer programs work for you instead of against you - GitHub Copilot, ChatGPT, Claude - they're like having your own crew of code writers
+- **Plugin Architecture**: The proper way to structure these things so they don't fall apart like a house of cards, capisce?
+- **Modern Development**: Paper API, Maven builds, Docker testing - all the technical stuff that separates the pros from the gavones
+- **Problem Solving**: How to break down big problems into little problems, just like running a business - you handle one thing at a time
+- **Code Quality**: Making sure your code doesn't embarrass the family - testing, debugging, the whole nine yards
 
-### Course Topics
+### What We're Gonna Cover
 
-- **Getting Started**: Setting up your AI development environment
-- **Plugin Fundamentals**: Events, commands, configuration, and permissions
-- **Advanced Features**: Custom items, recipes, data persistence, and performance optimization
-- **Testing & Deployment**: Docker containers, server management, and release workflows
-- **Real Projects**: Build actual plugins from concept to completion
+- **Getting Started**: Setting up your operation so you don't look like some jamook who doesn't know what he's doing
+- **Plugin Fundamentals**: Events, commands, configurations - the basics that every self-respecting developer needs to know
+- **Advanced Features**: Custom items, recipes, data persistence - the high-end stuff that separates you from the competition
+- **Testing & Deployment**: Docker containers, server management - making sure everything runs smooth as a good marinara sauce
+- **Real Projects**: We're gonna build actual plugins from start to finish - none of this theoretical nonsense
 
-### Booking Information
+### How to Book a Session (Business Details)
 
-#### 1-on-1 Coaching Sessions Available
+#### Private Consultation Available
 
-- **Duration**: 1-2 hour sessions
-- **Format**: Screen share coding sessions via video call
-- **Family Friendly**: Parents are welcome and encouraged to join sessions, especially for younger students and curious parents wanting to learn alongside their children.
+- **Duration**: 1-2 hour sessions (depending on how quick you pick things up)
+- **Format**: Screen sharing over video call - like a sit-down, but for coding
+- **Family Operation**: Parents can join - this is family business, and kids should learn with their parents watching. That's how you build respect.
 
-#### What's Included
+#### What You Get for Your Money
 
-- ✅ Live coding demonstration
-- ✅ AI prompt engineering techniques
-- ✅ Complete project setup and tooling
-- ✅ Plugin publishing and distribution
-- ✅ Follow up support and code review
+- ✅ Live demonstration - I show you exactly how it's done
+- ✅ AI techniques that actually work - not some amateur hour stuff
+- ✅ Complete setup from soup to nuts
+- ✅ How to publish and distribute your work like a professional
+- ✅ Follow-up support because I take care of my people
 
-### Get Started
+### Ready to Get Started?
 
-Ready to accelerate your development with AI?
+You think you got what it takes to work with AI?
 
-- **[Schedule your call](https://cal.com/carmelosantana/learn-minecraft-with-ai)** - Book a session today!
-- **[Discord](https://discord.gg/udbJu8Sbyj)** - Ask questions, see examples.
-- **Public SMP Server** - Join us at `play.xp.farm` and test our plugins live!
+- **[Schedule your appointment](https://cal.com/carmelosantana/learn-minecraft-with-ai)** - Book it today, don't waste my time!
+- **[Discord](https://discord.gg/udbJu8Sbyj)** - Ask your questions, see how the pros do it
+- **Public SMP Server** - Come test our work at `play.xp.farm` - see what real quality looks like!
 
-*Turn your plugin ideas into reality in hours, not weeks!*
+*Turn your plugin ideas into something that makes money - in hours, not weeks. Time is money, and I don't like wasting either.*
 
 ## License
 

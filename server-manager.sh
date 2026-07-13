@@ -115,28 +115,6 @@ enable-command-block=true
 op-permission-level=4
 EOF
 
-    # Create whitelist with admin user
-    cat > "$SERVER_DIR/whitelist.json" << EOF
-[
-  {
-    "uuid": "d3913990-c626-43d2-ad0f-80b688e81322",
-    "name": "aacarm"
-  }
-]
-EOF
-
-    # Create ops file with admin user
-    cat > "$SERVER_DIR/ops.json" << EOF
-[
-  {
-    "uuid": "d3913990-c626-43d2-ad0f-80b688e81322",
-    "name": "aacarm",
-    "level": 4,
-    "bypassesPlayerLimit": false
-  }
-]
-EOF
-
     print_success "Server environment setup complete"
 }
 

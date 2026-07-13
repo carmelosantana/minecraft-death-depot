@@ -1,4 +1,4 @@
-package com.herobrinesystems.deathdepot;
+package com.carmelosantana.deathdepot;
 
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -21,27 +21,27 @@ import java.util.UUID;
  * Handles all DeathDepot commands
  */
 public class DeathDepotCommand implements CommandExecutor, TabCompleter {
-    
+
     private final DeathDepotPlugin plugin;
     private final ConfigManager configManager;
-    
+
     public DeathDepotCommand(DeathDepotPlugin plugin, ConfigManager configManager) {
         this.plugin = plugin;
         this.configManager = configManager;
     }
-    
+
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!sender.hasPermission("deathdepot.admin")) {
             sender.sendMessage(Component.text("You do not have permission to use this command.", NamedTextColor.RED));
             return true;
         }
-        
+
         if (args.length == 0) {
             showHelp(sender);
             return true;
         }
-        
+
         switch (args[0].toLowerCase()) {
             case "view" -> handleView(sender);
             case "set" -> handleSet(sender, args);
@@ -53,20 +53,20 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
                 return true;
             }
         }
-        
+
         return true;
     }
-    
+
     /**
      * Handle the view command
      */
     private void handleView(CommandSender sender) {
         sender.sendMessage(Component.text("=== DeathDepot Configuration ===", NamedTextColor.GOLD));
-        
+
         // Show global setting
         sender.sendMessage(Component.text("Global Mode: ", NamedTextColor.AQUA)
                          .append(Component.text(configManager.getGlobalMode().getDisplayName(), NamedTextColor.WHITE)));
-        
+
         // Show world settings
         Map<String, DeathMode> worldModes = configManager.getAllWorldModes();
         if (!worldModes.isEmpty()) {
@@ -76,11 +76,11 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
                                  .append(Component.text(entry.getValue().getDisplayName(), NamedTextColor.WHITE)));
             }
         }
-        
-        // Show player settings
+
+        // Show player settings (name-based)
         Map<String, Map<UUID, DeathMode>> playerModes = configManager.getAllPlayerModes();
         if (!playerModes.isEmpty()) {
-            sender.sendMessage(Component.text("Player Overrides:", NamedTextColor.AQUA));
+            sender.sendMessage(Component.text("Player Overrides (by name):", NamedTextColor.AQUA));
             for (Map.Entry<String, Map<UUID, DeathMode>> playerEntry : playerModes.entrySet()) {
                 sender.sendMessage(Component.text("  " + playerEntry.getKey() + ":", NamedTextColor.GRAY));
                 for (Map.Entry<UUID, DeathMode> worldEntry : playerEntry.getValue().entrySet()) {
@@ -91,8 +91,23 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
                 }
             }
         }
+
+        // Show UUID-based player settings
+        Map<UUID, Map<UUID, DeathMode>> playerUuidModes = configManager.getAllPlayerUuidModes();
+        if (!playerUuidModes.isEmpty()) {
+            sender.sendMessage(Component.text("Player Overrides (by UUID):", NamedTextColor.AQUA));
+            for (Map.Entry<UUID, Map<UUID, DeathMode>> playerEntry : playerUuidModes.entrySet()) {
+                sender.sendMessage(Component.text("  " + playerEntry.getKey().toString() + ":", NamedTextColor.GRAY));
+                for (Map.Entry<UUID, DeathMode> worldEntry : playerEntry.getValue().entrySet()) {
+                    // Try to get world name from UUID
+                    String worldName = getWorldNameFromUUID(worldEntry.getKey());
+                    sender.sendMessage(Component.text("    " + worldName + ": ", NamedTextColor.DARK_GRAY)
+                                     .append(Component.text(worldEntry.getValue().getDisplayName(), NamedTextColor.WHITE)));
+                }
+            }
+        }
     }
-    
+
     /**
      * Handle the set command
      */
@@ -101,9 +116,9 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(Component.text("Usage: /deathdepot set <server|world|player> <args...>", NamedTextColor.RED));
             return;
         }
-        
+
         String target = args[1].toLowerCase();
-        
+
         switch (target) {
             case "server" -> handleSetServer(sender, args);
             case "world" -> handleSetWorld(sender, args);
@@ -111,7 +126,7 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
             default -> sender.sendMessage(Component.text("Invalid target. Use: server, world, or player", NamedTextColor.RED));
         }
     }
-    
+
     /**
      * Handle setting server-wide mode
      */
@@ -120,7 +135,7 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(Component.text("Usage: /deathdepot set server <default|retain_inventory|death_chest>", NamedTextColor.RED));
             return;
         }
-        
+
         try {
             DeathMode mode = DeathMode.fromString(args[2]);
             configManager.setGlobalMode(mode);
@@ -131,7 +146,7 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(Component.text("Valid modes: default, retain_inventory, death_chest", NamedTextColor.GRAY));
         }
     }
-    
+
     /**
      * Handle setting world-specific mode
      */
@@ -140,14 +155,14 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(Component.text("Usage: /deathdepot set world <world> <default|retain_inventory|death_chest>", NamedTextColor.RED));
             return;
         }
-        
+
         String worldName = args[2];
         World world = plugin.getServer().getWorld(worldName);
         if (world == null) {
             sender.sendMessage(Component.text("World '" + worldName + "' not found.", NamedTextColor.RED));
             return;
         }
-        
+
         try {
             DeathMode mode = DeathMode.fromString(args[3]);
             configManager.setWorldMode(worldName, mode);
@@ -158,36 +173,37 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(Component.text("Valid modes: default, retain_inventory, death_chest", NamedTextColor.GRAY));
         }
     }
-    
+
     /**
      * Handle setting player-specific mode
      */
     private void handleSetPlayer(CommandSender sender, String[] args) {
         if (args.length != 5) {
-            sender.sendMessage(Component.text("Usage: /deathdepot set player <player> <world> <default|retain_inventory|death_chest>", NamedTextColor.RED));
+            sender.sendMessage(Component.text("Usage: /deathdepot set player <player|uuid> <world> <default|retain_inventory|death_chest>", NamedTextColor.RED));
+            sender.sendMessage(Component.text("Note: For Bedrock players, use their name WITHOUT the '.' prefix", NamedTextColor.GRAY));
             return;
         }
-        
-        String playerName = args[2];
+
+        String playerIdentifier = args[2];
         String worldName = args[3];
-        
+
         World world = plugin.getServer().getWorld(worldName);
         if (world == null) {
             sender.sendMessage(Component.text("World '" + worldName + "' not found.", NamedTextColor.RED));
             return;
         }
-        
+
         try {
             DeathMode mode = DeathMode.fromString(args[4]);
-            configManager.setPlayerMode(playerName, worldName, mode);
-            sender.sendMessage(Component.text("Player '" + playerName + "' death mode in '" + worldName + "' set to: ", NamedTextColor.GREEN)
+            configManager.setPlayerMode(playerIdentifier, worldName, mode);
+            sender.sendMessage(Component.text("Player '" + playerIdentifier + "' death mode in '" + worldName + "' set to: ", NamedTextColor.GREEN)
                              .append(Component.text(mode.getDisplayName(), NamedTextColor.WHITE)));
         } catch (IllegalArgumentException e) {
             sender.sendMessage(Component.text("Invalid mode: " + args[4], NamedTextColor.RED));
             sender.sendMessage(Component.text("Valid modes: default, retain_inventory, death_chest", NamedTextColor.GRAY));
         }
     }
-    
+
     /**
      * Handle the reload command
      */
@@ -195,7 +211,7 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
         plugin.reloadPluginConfig();
         sender.sendMessage(Component.text("DeathDepot configuration reloaded!", NamedTextColor.GREEN));
     }
-    
+
     /**
      * Handle the debug command
      */
@@ -208,7 +224,7 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
                              .append(Component.text(" - Create test death chest (players only)", NamedTextColor.WHITE)));
             return;
         }
-        
+
         switch (args[1].toLowerCase()) {
             case "level" -> handleDebugLevel(sender, args);
             case "test-chest" -> handleTestChest(sender, args);
@@ -218,7 +234,7 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
             }
         }
     }
-    
+
     /**
      * Handle debug level command
      */
@@ -232,7 +248,7 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
                 case 2 -> "Verbose logging (detailed steps)";
                 default -> "Unknown";
             };
-            
+
             sender.sendMessage(Component.text("Current debug level: ", NamedTextColor.YELLOW)
                              .append(Component.text(currentLevel + " - " + levelDesc, NamedTextColor.WHITE)));
         } else if (args.length == 3) {
@@ -240,14 +256,14 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
             try {
                 int newLevel = Integer.parseInt(args[2]);
                 configManager.setDebugLevel(newLevel);
-                
+
                 String levelDesc = switch (newLevel) {
                     case 0 -> "No debug logging";
                     case 1 -> "Basic logging (success/failure)";
                     case 2 -> "Verbose logging (detailed steps)";
                     default -> "Unknown";
                 };
-                
+
                 sender.sendMessage(Component.text("Debug level set to: ", NamedTextColor.GREEN)
                                  .append(Component.text(newLevel + " - " + levelDesc, NamedTextColor.WHITE)));
             } catch (NumberFormatException e) {
@@ -259,7 +275,7 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(Component.text("Usage: /deathdepot debug level [0-2]", NamedTextColor.YELLOW));
         }
     }
-    
+
     /**
      * Handle test chest command
      */
@@ -268,9 +284,9 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(Component.text("This command can only be used by players", NamedTextColor.RED));
             return;
         }
-        
+
         Player player = (Player) sender;
-        
+
         // Create a test death chest with player's current inventory
         List<ItemStack> items = new ArrayList<>();
         for (ItemStack item : player.getInventory().getContents()) {
@@ -278,12 +294,12 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
                 items.add(item.clone());
             }
         }
-        
+
         if (items.isEmpty()) {
             sender.sendMessage(Component.text("You have no items to test with!", NamedTextColor.RED));
             return;
         }
-        
+
         sender.sendMessage(Component.text("Creating test death chest with " + items.size() + " items...", NamedTextColor.YELLOW));
         boolean success = plugin.getChestManager().createDeathChest(player, player.getLocation(), items);
         if (success) {
@@ -292,7 +308,7 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(Component.text("Failed to create test death chest", NamedTextColor.RED));
         }
     }
-    
+
     /**
      * Show help information
      */
@@ -304,8 +320,9 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
                          .append(Component.text(" - Set global death mode", NamedTextColor.GRAY)));
         sender.sendMessage(Component.text("/deathdepot set world <world> <mode>", NamedTextColor.YELLOW)
                          .append(Component.text(" - Set death mode for a world", NamedTextColor.GRAY)));
-        sender.sendMessage(Component.text("/deathdepot set player <player> <world> <mode>", NamedTextColor.YELLOW)
-                         .append(Component.text(" - Set death mode for a player in a world", NamedTextColor.GRAY)));
+        sender.sendMessage(Component.text("/deathdepot set player <player|uuid> <world> <mode>", NamedTextColor.YELLOW)
+                         .append(Component.text(" - Set player-specific mode", NamedTextColor.GRAY)));
+        sender.sendMessage(Component.text("  Note: For Bedrock players, use name without '.' prefix", NamedTextColor.GRAY));
         sender.sendMessage(Component.text("/deathdepot debug level [0-2]", NamedTextColor.YELLOW)
                          .append(Component.text(" - View/set debug logging level", NamedTextColor.GRAY)));
         sender.sendMessage(Component.text("/deathdepot debug test-chest", NamedTextColor.YELLOW)
@@ -317,15 +334,15 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage(Component.text("Debug levels: ", NamedTextColor.AQUA)
                          .append(Component.text("0=None, 1=Basic (default), 2=Verbose", NamedTextColor.WHITE)));
     }
-    
+
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (!sender.hasPermission("deathdepot.admin")) {
             return new ArrayList<>();
         }
-        
+
         List<String> completions = new ArrayList<>();
-        
+
         if (args.length == 1) {
             completions.addAll(Arrays.asList("view", "set", "reload", "debug", "help"));
         } else if (args.length == 2 && "debug".equals(args[0].toLowerCase())) {
@@ -353,14 +370,14 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
             // Add mode names
             completions.addAll(Arrays.asList("default", "retain_inventory", "death_chest"));
         }
-        
+
         // Filter completions based on what the user has typed
         String input = args.length > 0 ? args[args.length - 1].toLowerCase() : "";
         return completions.stream()
                 .filter(completion -> completion.toLowerCase().startsWith(input))
                 .toList();
     }
-    
+
     /**
      * Helper method to get world name from UUID
      */
