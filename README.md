@@ -209,4 +209,4 @@ You think you got what it takes to work with AI?
 
 ## License
 
-This project is licensed under the [Creative Commons Attribution-NonCommercial 4.0 International License](https://creativecommons.org/licenses/by-nc/4.0/).
+This project is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE).
