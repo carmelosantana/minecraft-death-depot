@@ -203,7 +203,7 @@ You think you got what it takes to work with AI?
 
 - **[Schedule your appointment](https://cal.com/carmelosantana/learn-minecraft-with-ai)** - Book it today, don't waste my time!
 - **[Discord](https://discord.gg/udbJu8Sbyj)** - Ask your questions, see how the pros do it
-- **Public SMP Server** - Come test our work at `play.xp.farm` - see what real quality looks like!
+- **Public SMP Server** - Come test our work at `play.xpfarm.org` - see what real quality looks like!
 
 *Turn your plugin ideas into something that makes money - in hours, not weeks. Time is money, and I don't like wasting either.*
 
