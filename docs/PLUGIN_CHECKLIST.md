@@ -27,9 +27,9 @@ Accordingly:
 
 - **Gate 7a carries real evidence**, produced by the docker-rig-consolidation effort's shared test
   rig on **2026-07-20**, quoted verbatim below from
-  `minecraft-plugin-docs/.superpowers/sdd/task-4-report.md`.
+  `xpfarm-plugin-toolkit/.superpowers/sdd/task-4-report.md`.
 - **Gate 7b cites a real recorded run** (the 2026-07-19 ecosystem matrix) that lives in
-  `minecraft-plugin-docs/CURRENT_STATE.md`. It was not re-run for this backfill.
+  `xpfarm-plugin-toolkit/CURRENT_STATE.md`. It was not re-run for this backfill.
 - Everything else is either an **observed fact** (something readable in the repo or manifest today,
   with the place it was read stated) or is marked **NOT RECORDED / NOT RUN / UNKNOWN**.
 - An **observed fact is not a passed gate**. A checkbox is ticked only where a gate criterion is
@@ -43,7 +43,7 @@ Accordingly:
 - [ ] Status is explicitly recorded as active, experimental, or excluded. **NOT RECORDED at the
       time.** `active` is asserted here from the plugin's presence in
       `minecraft-plugin-updater/plugins.json` and in the Active Plugin Releases table of
-      `minecraft-plugin-docs/CURRENT_STATE.md`. No scoping decision was ever written down.
+      `xpfarm-plugin-toolkit/CURRENT_STATE.md`. No scoping decision was ever written down.
 - [ ] Purpose, commands, events, permissions, configuration, persistence, and acceptance checks are
       defined. **NOT RECORDED — predates the checklist process.** No requirements interview was
       run; no acceptance checks were ever defined for any released version. The surface below is
@@ -161,9 +161,9 @@ was **not investigated**.
 
 ### 7a — single-plugin runtime verification — PARTIAL (real evidence, narrow scope)
 
-Evidence source: **this effort's shared test rig** (`minecraft-plugin-docs/bin/xpfarm-test-stack`),
+Evidence source: **this effort's shared test rig** (`xpfarm-plugin-toolkit/bin/xpfarm-test-stack`),
 a disposable fresh-volume Legendary stack, run **2026-07-20** and recorded verbatim in
-`minecraft-plugin-docs/.superpowers/sdd/task-4-report.md`.
+`xpfarm-plugin-toolkit/.superpowers/sdd/task-4-report.md`.
 
 - [x] Paper, Geyser, Floodgate, and ViaVersion start successfully together, with the plugin loaded
       **and enabled**. **VERIFIED.** Three independent observations, quoted exactly:
@@ -207,7 +207,7 @@ a disposable fresh-volume Legendary stack, run **2026-07-20** and recorded verba
       Belongs to gate 11; **NOT DONE**.
 - [x] Ollama and Umami unavailable-endpoint tests. **Not applicable** — no external integrations.
 
-**Why this gate previously had no evidence.** Per `minecraft-plugin-docs/CURRENT_STATE.md`, this
+**Why this gate previously had no evidence.** Per `xpfarm-plugin-toolkit/CURRENT_STATE.md`, this
 repository's former `docker-compose.yml` was one of nine that bind-mounted a JAR path Docker
 resolved to an **empty directory** — broken on **2026-07-13** during the Paper 26.1.2 sweep, which
 bumped `pom.xml` versions but not the mount strings. The stack came up healthy with the plugin
@@ -217,7 +217,7 @@ been deleted in favour of `scripts/test-stack.sh`, which mounts the newest `targ
 
 ### 7b — ten-plugin ecosystem matrix — PASSED, but recorded elsewhere and not re-run here
 
-Not run by this backfill. `minecraft-plugin-docs/CURRENT_STATE.md` records an
+Not run by this backfill. `xpfarm-plugin-toolkit/CURRENT_STATE.md` records an
 **Ecosystem Matrix Run (2026-07-19) — PASSED 11/11** on a fresh-volume Legendary stack, installing
 every plugin through the one-shot updater from published release assets. Its row for this plugin:
 
@@ -300,7 +300,7 @@ path, but no rollback has ever been rehearsed for this plugin.
 ## 12. Handoff — PARTIAL
 
 - [ ] Current-state documentation refreshed with release, CI, updater, deployment, and local
-      pending state. **NOT DONE by this backfill** — `minecraft-plugin-docs/CURRENT_STATE.md` was
+      pending state. **NOT DONE by this backfill** — `xpfarm-plugin-toolkit/CURRENT_STATE.md` was
       deliberately left untouched. It already flags this repo as one of four carrying no gate 7a
       checklist record; that flag is now stale in this repo's favour and should be updated by
       whoever owns that document.
