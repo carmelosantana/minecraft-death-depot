@@ -33,8 +33,14 @@
   - **Per World**
   - **Per Player per World**
 - 🔒 Death Chest Details:
-  - Items placed in a chest at the player's death location
-  - Chest is locked to the player for 24 hours
+  - Items placed in a chest at the player's death location (a second chest nearby when
+    more than 27 stacks drop, e.g. full inventory plus armour and offhand)
+  - Chests are created and verified during the death event; anything that cannot be stored
+    safely stays on the ground as normal drops, never deleted
+  - Chest is locked to the player for 24 hours: other players can't open or break it, hoppers
+    and hopper minecarts can't move items in or out, and a chest can't be placed next to it to
+    merge it into a double chest
+  - Death chests survive explosions and withers
   - Chest bypasses item despawn rules
   - After 24 hours, chest becomes public or breaks (configurable)
 

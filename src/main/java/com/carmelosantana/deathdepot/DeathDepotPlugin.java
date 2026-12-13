@@ -50,9 +50,6 @@ public class DeathDepotPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        if (chestManager != null) {
-            chestManager.saveAllChests();
-        }
         logger.info("DeathDepot disabled!");
     }
 

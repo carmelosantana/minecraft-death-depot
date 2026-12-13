@@ -2,234 +2,257 @@ package com.carmelosantana.deathdepot;
 
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.BlockState;
 import org.bukkit.block.Chest;
+import org.bukkit.block.DoubleChest;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.block.data.Levelled;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.EntityChangeBlockEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryMoveItemEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.NamespacedKey;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.logging.Level;
 
 /**
- * Manages death chests - creation, access control, and expiration
+ * Manages death chests - creation, access control, and expiration.
+ *
+ * <p>Item safety rule: a stack is only removed from the death drops after it has been verified to
+ * be inside a placed, owner-locked chest. Anything that cannot be stored is returned to the caller
+ * as a leftover so it stays on the ground.
  */
 public class ChestManager implements Listener {
+
+    private static final BlockFace[] HORIZONTAL = {BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST};
+    private static final int SEARCH_RADIUS = 5;
 
     private final DeathDepotPlugin plugin;
     private final NamespacedKey ownerKey;
     private final NamespacedKey creationTimeKey;
-    private final Map<Location, UUID> deathChests;
-
-    // 24 hours in milliseconds
-    private static final long CHEST_LOCK_DURATION = 24 * 60 * 60 * 1000L;
 
     public ChestManager(DeathDepotPlugin plugin) {
         this.plugin = plugin;
         this.ownerKey = new NamespacedKey(plugin, "chest_owner");
         this.creationTimeKey = new NamespacedKey(plugin, "creation_time");
-        this.deathChests = new HashMap<>();
     }
 
     /**
-     * Create a death chest at the specified location with the given items
-     * @param player The player who died
+     * Store items in one or more owner-locked death chests near {@code location}, synchronously.
+     * Must be called on the main thread (the death event already is).
+     *
+     * @param player The owner of the chest(s)
      * @param location The location where the player died
-     * @param items The items to store in the chest
-     * @return true if chest was created successfully
+     * @param items The items to store
+     * @return the stacks that could NOT be stored; the caller must keep these as ground drops
      */
-    public boolean createDeathChest(Player player, Location location, List<ItemStack> items) {
-        if (items.isEmpty()) {
-            plugin.verboseLog("No items to store in death chest");
-            return false;
+    public List<ItemStack> storeInDeathChests(Player player, Location location, List<ItemStack> items) {
+        List<ItemStack> stacks = new ArrayList<>(items.size());
+        for (ItemStack item : items) {
+            if (item != null && !item.getType().isAir() && item.getAmount() > 0) {
+                stacks.add(item);
+            }
+        }
+        if (stacks.isEmpty()) {
+            return new ArrayList<>();
         }
 
-        plugin.verboseLog("Creating death chest with " + items.size() + " items");
+        List<List<ItemStack>> batches = DepotPlan.partition(stacks, DepotPlan.CHEST_SLOTS);
+        List<Location> spots = findSafeChestLocations(location, batches.size());
+        List<ItemStack> leftovers = new ArrayList<>();
+        List<Location> placed = new ArrayList<>();
 
-        // Find a safe location for the chest
-        Location chestLocation = findSafeChestLocation(location);
-        if (chestLocation == null) {
-            plugin.getLogger().warning("Could not find safe location for death chest!");
-            player.sendMessage(Component.text("Could not find a safe location for death chest near death location", NamedTextColor.RED));
-            return false;
+        for (int i = 0; i < batches.size(); i++) {
+            List<ItemStack> batch = batches.get(i);
+            if (i < spots.size() && placeDeathChest(spots.get(i), player.getUniqueId(), batch)) {
+                placed.add(spots.get(i));
+            } else {
+                leftovers.addAll(batch);
+            }
         }
 
-        plugin.verboseLog("Placing chest at: " + chestLocation.toString());
-
-        // NEW APPROACH: Use Bukkit scheduler to place and populate chest
-        // This ensures everything happens in the correct server tick context
-        org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
-            Block block = chestLocation.getBlock();
-            block.setType(Material.CHEST);
-
-            plugin.verboseLog("Chest placed, waiting for state to stabilize...");
-
-            // Wait one more tick for the chest to fully initialize
-            org.bukkit.Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                Block chestBlock = chestLocation.getBlock();
-
-                if (chestBlock.getType() != Material.CHEST) {
-                    plugin.getLogger().severe("FAILED: Block is not a chest after placement!");
-                    return;
-                }
-
-                // Get the chest state using a more reliable method
-                org.bukkit.block.data.BlockData blockData = chestBlock.getBlockData();
-                plugin.verboseLog("Block data type: " + blockData.getClass().getSimpleName());
-
-                if (!(chestBlock.getState() instanceof Chest chest)) {
-                    plugin.getLogger().severe("FAILED: Cannot get chest state!");
-                    return;
-                }
-
-                Inventory inventory = chest.getInventory();
-                plugin.verboseLog("Got chest inventory, size: " + inventory.getSize());
-
-                // NEW METHOD: Use inventory holders directly
-                int itemsStored = 0;
-                for (int i = 0; i < items.size() && i < inventory.getSize(); i++) {
-                    ItemStack item = items.get(i);
-                    if (item != null && item.getType() != Material.AIR) {
-                        inventory.setItem(i, item.clone());
-                        itemsStored++;
-                        plugin.verboseLog("Stored item in slot " + i + ": " + item.getType() + " x" + item.getAmount());
-                    }
-                }
-
-                // CRITICAL: Don't call update() at all, let Bukkit handle it naturally
-                plugin.verboseLog("Items stored: " + itemsStored + ". NOT calling update(), letting Bukkit persist naturally.");
-
-                // Set metadata using the chest's persistent data container
-                chest.getPersistentDataContainer().set(ownerKey, PersistentDataType.STRING, player.getUniqueId().toString());
-                chest.getPersistentDataContainer().set(creationTimeKey, PersistentDataType.LONG, System.currentTimeMillis());
-
-                // Track the chest
-                deathChests.put(chestLocation, player.getUniqueId());
-
-                // Notify player
-                player.sendMessage(Component.text("Your items have been stored in a death chest at ", NamedTextColor.YELLOW)
-                                 .append(Component.text(String.format("(%d, %d, %d)",
-                                       chestLocation.getBlockX(),
-                                       chestLocation.getBlockY(),
-                                       chestLocation.getBlockZ()), NamedTextColor.WHITE)));
-                player.sendMessage(Component.text("The chest will be locked to you for 24 hours.", NamedTextColor.GRAY));
-
-                // Verify after a few more ticks
-                org.bukkit.Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                    plugin.verboseLog("=== NATURAL PERSISTENCE CHECK (5 ticks later) ===");
-                    Block verifyBlock = chestLocation.getBlock();
-                    if (verifyBlock.getState() instanceof Chest verifyChest) {
-                        Inventory verifyInv = verifyChest.getInventory();
-                        int verifyCount = 0;
-                        for (ItemStack content : verifyInv.getContents()) {
-                            if (content != null && content.getType() != Material.AIR) {
-                                verifyCount++;
-                                plugin.verboseLog("Natural check - Found: " + content.getType() + " x" + content.getAmount());
-                            }
-                        }
-                        plugin.verboseLog("Natural persistence check: " + verifyCount + " items found");
-
-                        if (verifyCount == 0) {
-                            plugin.getLogger().severe("STILL FAILING: Natural persistence approach failed too!");
-                            plugin.getLogger().severe("This might be a Paper/Minecraft version compatibility issue");
-
-                            // FINAL ATTEMPT: Try the absolute most basic approach
-                            plugin.verboseLog("FINAL ATTEMPT: Using InventoryHolder interface...");
-                            org.bukkit.inventory.InventoryHolder holder = verifyChest;
-                            Inventory finalInv = holder.getInventory();
-
-                            for (int i = 0; i < items.size() && i < finalInv.getSize(); i++) {
-                                ItemStack item = items.get(i);
-                                if (item != null && item.getType() != Material.AIR) {
-                                    finalInv.setItem(i, item.clone());
-                                }
-                            }
-                            plugin.verboseLog("Final attempt completed - no update() calls made");
-                        } else {
-                            plugin.debugLog("SUCCESS! Death chest created with " + verifyCount + " items");
-                        }
-                    }
-                }, 5L);
-
-            }, 2L); // Wait 2 ticks for chest to initialize
-        });
-
-        return true; // Return true optimistically since we're using async approach
+        for (Location chestLocation : placed) {
+            player.sendMessage(Component.text("Your items have been stored in a death chest at ", NamedTextColor.YELLOW)
+                    .append(Component.text(String.format("(%d, %d, %d)",
+                            chestLocation.getBlockX(), chestLocation.getBlockY(), chestLocation.getBlockZ()),
+                            NamedTextColor.WHITE)));
+        }
+        if (!placed.isEmpty()) {
+            player.sendMessage(Component.text("The chest will be locked to you for 24 hours.", NamedTextColor.GRAY));
+        }
+        if (!leftovers.isEmpty()) {
+            plugin.getLogger().warning("Could not store " + leftovers.size() + " stack(s) for " + player.getName()
+                    + " in a death chest; leaving them on the ground");
+            player.sendMessage(Component.text(leftovers.size() + " item stack(s) could not be stored in a death chest"
+                    + " and were dropped at your death location.", NamedTextColor.RED));
+        }
+        plugin.debugLog("Death chest(s) for " + player.getName() + ": " + placed.size() + " placed, "
+                + (stacks.size() - leftovers.size()) + " stacks stored, " + leftovers.size() + " left on the ground");
+        return leftovers;
     }
 
     /**
-     * Find a safe location to place a chest near the death location
-     * @param deathLocation The location where the player died
-     * @return A safe location for the chest, or null if none found
+     * Place one single chest, fill it, write the lock metadata, persist with update(), and verify
+     * against a freshly fetched state. On any failure the chest is emptied and the original block
+     * restored, so the caller can keep the batch as ground drops.
      */
-    private Location findSafeChestLocation(Location deathLocation) {
+    private boolean placeDeathChest(Location chestLocation, UUID owner, List<ItemStack> batch) {
+        Block block = chestLocation.getBlock();
+        BlockData original = block.getBlockData();
+        try {
+            org.bukkit.block.data.type.Chest data = (org.bukkit.block.data.type.Chest) Material.CHEST.createBlockData();
+            data.setType(org.bukkit.block.data.type.Chest.Type.SINGLE);
+            data.setWaterlogged(original.getMaterial() == Material.WATER
+                    && original instanceof Levelled levelled && levelled.getLevel() == 0);
+            block.setBlockData(data, false);
+
+            if (!(block.getState() instanceof Chest chest)) {
+                plugin.getLogger().severe("Death chest placement failed at " + chestLocation + ": no chest state");
+                restore(block, original);
+                return false;
+            }
+
+            Inventory snapshot = chest.getSnapshotInventory();
+            snapshot.clear();
+            for (int slot = 0; slot < batch.size(); slot++) {
+                snapshot.setItem(slot, batch.get(slot).clone());
+            }
+            PersistentDataContainer pdc = chest.getPersistentDataContainer();
+            pdc.set(ownerKey, PersistentDataType.STRING, owner.toString());
+            pdc.set(creationTimeKey, PersistentDataType.LONG, System.currentTimeMillis());
+
+            if (!chest.update(true, false)) {
+                plugin.getLogger().severe("Death chest update() failed at " + chestLocation);
+                restore(block, original);
+                return false;
+            }
+
+            if (!(block.getState() instanceof Chest fresh)
+                    || !owner.toString().equals(fresh.getPersistentDataContainer().get(ownerKey, PersistentDataType.STRING))
+                    || !fresh.getPersistentDataContainer().has(creationTimeKey, PersistentDataType.LONG)
+                    || !contentsMatch(fresh.getBlockInventory(), batch)) {
+                plugin.getLogger().severe("Death chest verification failed at " + chestLocation + "; keeping items as drops");
+                restore(block, original);
+                return false;
+            }
+            return true;
+        } catch (RuntimeException e) {
+            plugin.getLogger().log(Level.SEVERE, "Death chest placement threw at " + chestLocation + "; keeping items as drops", e);
+            try {
+                restore(block, original);
+            } catch (RuntimeException restoreError) {
+                plugin.getLogger().log(Level.SEVERE, "Could not restore block at " + chestLocation, restoreError);
+            }
+            return false;
+        }
+    }
+
+    private static boolean contentsMatch(Inventory inventory, List<ItemStack> batch) {
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
+            ItemStack actual = inventory.getItem(slot);
+            if (slot < batch.size()) {
+                ItemStack expected = batch.get(slot);
+                if (actual == null || actual.getType() != expected.getType() || actual.getAmount() != expected.getAmount()) {
+                    return false;
+                }
+            } else if (actual != null && !actual.getType().isAir()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Empty any chest we placed (so nothing is duplicated) and put the original block back. */
+    private static void restore(Block block, BlockData original) {
+        if (block.getState() instanceof Chest chest) {
+            chest.getBlockInventory().clear();
+        }
+        block.setBlockData(original, false);
+    }
+
+    /**
+     * Find up to {@code count} distinct safe locations for chests near the death location, nearest first.
+     */
+    private List<Location> findSafeChestLocations(Location deathLocation, int count) {
+        List<Location> spots = new ArrayList<>(count);
         World world = deathLocation.getWorld();
+        if (world == null || count <= 0) {
+            return spots;
+        }
         int x = deathLocation.getBlockX();
         int y = deathLocation.getBlockY();
         int z = deathLocation.getBlockZ();
 
-        // Try the exact death location first
         if (isValidChestLocation(world, x, y, z)) {
-            return new Location(world, x, y, z);
+            spots.add(new Location(world, x, y, z));
         }
 
-        // Search in expanding radius
-        for (int radius = 1; radius <= 5; radius++) {
-            for (int dx = -radius; dx <= radius; dx++) {
-                for (int dz = -radius; dz <= radius; dz++) {
-                    for (int dy = -2; dy <= 2; dy++) {
+        for (int radius = 1; radius <= SEARCH_RADIUS && spots.size() < count; radius++) {
+            for (int dx = -radius; dx <= radius && spots.size() < count; dx++) {
+                for (int dz = -radius; dz <= radius && spots.size() < count; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) {
+                        continue; // inner rings were already checked
+                    }
+                    for (int dy = -2; dy <= 2 && spots.size() < count; dy++) {
                         if (isValidChestLocation(world, x + dx, y + dy, z + dz)) {
-                            return new Location(world, x + dx, y + dy, z + dz);
+                            spots.add(new Location(world, x + dx, y + dy, z + dz));
                         }
                     }
                 }
             }
         }
-
-        return null;
+        // radius 0, other heights
+        for (int dy = -2; dy <= 2 && spots.size() < count; dy++) {
+            if (dy != 0 && isValidChestLocation(world, x, y + dy, z)) {
+                spots.add(new Location(world, x, y + dy, z));
+            }
+        }
+        return spots;
     }
 
     /**
      * Check if a location is valid for placing a chest
-     * @param world The world
-     * @param x X coordinate
-     * @param y Y coordinate
-     * @param z Z coordinate
-     * @return true if location is valid
      */
     private boolean isValidChestLocation(World world, int x, int y, int z) {
-        if (y < world.getMinHeight() || y >= world.getMaxHeight()) {
+        if (y <= world.getMinHeight() || y >= world.getMaxHeight()) {
             return false;
         }
 
         Block block = world.getBlockAt(x, y, z);
         Block below = world.getBlockAt(x, y - 1, z);
 
-        // Check if block can be replaced and there's solid ground below
-        return (block.getType() == Material.AIR || isReplaceable(block.getType())) &&
-               below.getType().isSolid() && !isReplaceable(below.getType());
+        return isReplaceable(block.getType()) && below.getType().isSolid() && !isReplaceable(below.getType());
     }
 
     /**
      * Check if a material can be replaced (like air, water, tall grass, etc.)
-     * @param material The material to check
-     * @return true if the material can be replaced
      */
     private boolean isReplaceable(Material material) {
-        return material == Material.AIR ||
+        return material.isAir() ||
                material == Material.WATER ||
                material == Material.LAVA ||
                material == Material.SHORT_GRASS ||
@@ -247,303 +270,237 @@ public class ChestManager implements Listener {
                material == Material.CAVE_VINES_PLANT;
     }
 
+    // ---------------------------------------------------------------- lock lookups
+
+    /** Lock data read from a death chest's PDC. */
+    private record Lock(Chest chest, UUID owner, long createdAt) {
+        boolean locked(long now) {
+            return LockPolicy.isLocked(createdAt, now);
+        }
+
+        boolean denies(UUID actor, long now) {
+            return LockPolicy.deniesAccess(owner, createdAt, actor, now);
+        }
+    }
+
+    private Lock lockOf(Chest chest) {
+        PersistentDataContainer pdc = chest.getPersistentDataContainer();
+        String ownerStr = pdc.get(ownerKey, PersistentDataType.STRING);
+        if (ownerStr == null) {
+            return null;
+        }
+        Long created = pdc.get(creationTimeKey, PersistentDataType.LONG);
+        if (created == null) {
+            return null;
+        }
+        try {
+            return new Lock(chest, UUID.fromString(ownerStr), created);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /** Lock of a chest block, or null. Cheap material check first; no snapshot copy. */
+    private Lock lockOf(Block block) {
+        if (block.getType() != Material.CHEST) {
+            return null;
+        }
+        BlockState state = block.getState(false);
+        return state instanceof Chest chest ? lockOf(chest) : null;
+    }
+
+    /**
+     * Lock of an inventory holder: a single chest, or either half of a double chest (a regular
+     * chest merged with a death chest must not expose the death chest's half).
+     */
+    private Lock lockOf(InventoryHolder holder) {
+        if (holder instanceof Chest chest) {
+            return lockOf(chest);
+        }
+        if (holder instanceof DoubleChest doubleChest) {
+            Lock lock = doubleChest.getLeftSide() instanceof Chest left ? lockOf(left) : null;
+            if (lock == null && doubleChest.getRightSide() instanceof Chest right) {
+                lock = lockOf(right);
+            }
+            return lock;
+        }
+        return null;
+    }
+
+    private Lock lockOf(Inventory inventory) {
+        if (inventory == null || inventory.getType() != InventoryType.CHEST) {
+            return null;
+        }
+        return lockOf(inventory.getHolder(false));
+    }
+
+    private void sendLocked(Player player, Lock lock, long now) {
+        player.sendMessage(Component.text("This death chest is locked for ", NamedTextColor.RED)
+                .append(Component.text(LockPolicy.formatRemaining(lock.createdAt(), now), NamedTextColor.WHITE))
+                .append(Component.text(" more.", NamedTextColor.RED)));
+    }
+
+    // ---------------------------------------------------------------- access control
+
     @EventHandler(priority = EventPriority.HIGH)
     public void onChestOpen(InventoryOpenEvent event) {
         if (!(event.getPlayer() instanceof Player player)) {
             return;
         }
-
-        if (!(event.getInventory().getHolder() instanceof Chest chest)) {
+        Lock lock = lockOf(event.getInventory());
+        if (lock == null) {
             return;
         }
 
-        // Check if this is a death chest
-        String ownerUuidStr = chest.getPersistentDataContainer().get(ownerKey, PersistentDataType.STRING);
-        if (ownerUuidStr == null) {
-            return; // Not a death chest
-        }
-
-        UUID ownerUuid = UUID.fromString(ownerUuidStr);
-        Long creationTime = chest.getPersistentDataContainer().get(creationTimeKey, PersistentDataType.LONG);
-
-        if (creationTime == null) {
-            return; // Invalid death chest
-        }
-
-        // Check if chest is still locked
-        long currentTime = System.currentTimeMillis();
-        boolean isLocked = (currentTime - creationTime) < CHEST_LOCK_DURATION;
-
-        if (isLocked && !player.getUniqueId().equals(ownerUuid)) {
-            // Chest is locked and player is not the owner
+        long now = System.currentTimeMillis();
+        if (lock.denies(player.getUniqueId(), now)) {
             event.setCancelled(true);
-
-            long timeLeft = CHEST_LOCK_DURATION - (currentTime - creationTime);
-            long hoursLeft = timeLeft / (60 * 60 * 1000);
-            long minutesLeft = (timeLeft % (60 * 60 * 1000)) / (60 * 1000);
-
-            player.sendMessage(Component.text("This death chest is locked for ", NamedTextColor.RED)
-                             .append(Component.text(hoursLeft + "h " + minutesLeft + "m", NamedTextColor.WHITE))
-                             .append(Component.text(" more.", NamedTextColor.RED)));
-        } else if (!isLocked) {
-            // Chest has expired, it's now public
+            sendLocked(player, lock, now);
+            return;
+        }
+        if (!lock.locked(now)) {
             player.sendMessage(Component.text("This death chest has expired and is now public.", NamedTextColor.YELLOW));
         }
-
-        // Check if chest becomes empty after this access and schedule consumption check
         if (!event.isCancelled()) {
-            scheduleChestConsumptionCheck(chest, player);
+            scheduleChestConsumptionCheck(event.getInventory(), player);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onChestBreak(BlockBreakEvent event) {
-        if (event.getBlock().getType() != Material.CHEST) {
+        Lock lock = lockOf(event.getBlock());
+        if (lock == null) {
             return;
-        }
-
-        if (!(event.getBlock().getState() instanceof Chest chest)) {
-            return;
-        }
-
-        // Check if this is a death chest
-        String ownerUuidStr = chest.getPersistentDataContainer().get(ownerKey, PersistentDataType.STRING);
-        if (ownerUuidStr == null) {
-            return; // Not a death chest
         }
 
         Player player = event.getPlayer();
-        UUID ownerUuid = UUID.fromString(ownerUuidStr);
-        Long creationTime = chest.getPersistentDataContainer().get(creationTimeKey, PersistentDataType.LONG);
-
-        if (creationTime == null) {
-            return; // Invalid death chest
-        }
-
-        // Check if chest is still locked
-        long currentTime = System.currentTimeMillis();
-        boolean isLocked = (currentTime - creationTime) < CHEST_LOCK_DURATION;
-
-        if (isLocked && !player.getUniqueId().equals(ownerUuid)) {
-            // Chest is locked and player is not the owner
+        long now = System.currentTimeMillis();
+        if (lock.denies(player.getUniqueId(), now)) {
             event.setCancelled(true);
-
-            long timeLeft = CHEST_LOCK_DURATION - (currentTime - creationTime);
-            long hoursLeft = timeLeft / (60 * 60 * 1000);
-            long minutesLeft = (timeLeft % (60 * 60 * 1000)) / (60 * 1000);
-
-            player.sendMessage(Component.text("This death chest is locked for ", NamedTextColor.RED)
-                             .append(Component.text(hoursLeft + "h " + minutesLeft + "m", NamedTextColor.WHITE))
-                             .append(Component.text(" more.", NamedTextColor.RED)));
-        } else {
-            // Remove from tracking and prevent chest item drop
-            deathChests.remove(event.getBlock().getLocation());
-
-            // Drop the chest contents but not the chest block itself
-            Inventory inventory = chest.getInventory();
-            Location dropLocation = event.getBlock().getLocation().add(0.5, 0.5, 0.5);
-
-            for (ItemStack item : inventory.getContents()) {
-                if (item != null && item.getType() != Material.AIR) {
-                    event.getBlock().getWorld().dropItemNaturally(dropLocation, item);
-                }
-            }
-
-            // Clear inventory and prevent ANY drops from this event
-            inventory.clear();
-            event.setDropItems(false);
-            event.setCancelled(true); // Cancel the event entirely to prevent any drops
-
-            // Manually destroy the block without any drops
-            event.getBlock().setType(Material.AIR);
-
-            // Notify the player that the death chest has been consumed
-            player.sendMessage(Component.text("The death chest has been consumed and cannot be recovered.", NamedTextColor.YELLOW));
-
-            plugin.debugLog("Death chest at " + event.getBlock().getLocation() + " was broken and consumed by " + player.getName());
-        }
-    }
-
-    /**
-     * Save all chest data (for plugin disable)
-     */
-    public void saveAllChests() {
-        // Death chests are persistent via PersistentDataContainer
-        // No additional saving needed
-        plugin.getLogger().info("Saved " + deathChests.size() + " death chest records");
-    }
-
-    /**
-     * Schedule a check to see if the chest should be consumed (destroyed after being emptied)
-     * @param chest The chest to check
-     * @param player The player who accessed the chest
-     */
-    private void scheduleChestConsumptionCheck(Chest chest, Player player) {
-        // Schedule check for next tick to allow inventory changes to process
-        org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
-            checkAndConsumeEmptyChest(chest, player);
-        });
-    }
-
-    /**
-     * Check if a death chest is empty and consume it if so
-     * @param chest The chest to check
-     * @param player The player who accessed the chest (for notification)
-     */
-    private void checkAndConsumeEmptyChest(Chest chest, Player player) {
-        if (!isDeathChest(chest)) {
+            sendLocked(player, lock, now);
             return;
         }
 
-        Inventory inventory = chest.getInventory();
-        boolean isEmpty = true;
-
-        // Check if chest is truly empty
+        // Drop this chest's own contents (not the chest block itself), then remove it.
+        Block block = event.getBlock();
+        Inventory inventory = lock.chest().getBlockInventory();
+        Location dropLocation = block.getLocation().add(0.5, 0.5, 0.5);
         for (ItemStack item : inventory.getContents()) {
-            if (item != null && item.getType() != Material.AIR) {
-                isEmpty = false;
-                break;
+            if (item != null && !item.getType().isAir()) {
+                block.getWorld().dropItemNaturally(dropLocation, item);
             }
         }
+        inventory.clear();
+        event.setDropItems(false);
+        event.setCancelled(true);
+        block.setType(Material.AIR);
 
-        if (isEmpty) {
-            // Chest is empty, consume it
-            Location chestLocation = chest.getLocation();
-            Block chestBlock = chestLocation.getBlock();
+        player.sendMessage(Component.text("The death chest has been consumed and cannot be recovered.", NamedTextColor.YELLOW));
+        plugin.debugLog("Death chest at " + block.getLocation() + " was broken and consumed by " + player.getName());
+    }
 
-            // Remove from tracking first
-            deathChests.remove(chestLocation);
-
-            // Clear the chest's persistent data to mark it as no longer a death chest
-            chest.getPersistentDataContainer().remove(ownerKey);
-            chest.getPersistentDataContainer().remove(creationTimeKey);
-
-            // Destroy the chest block without dropping it
-            chestBlock.setType(Material.AIR);
-
-            // Notify the player
-            player.sendMessage(Component.text("The death chest has been consumed after retrieving all items.", NamedTextColor.YELLOW));
-
-            plugin.debugLog("Death chest at " + chestLocation + " was consumed after being emptied by " + player.getName());
+    /** Hoppers and hopper minecarts must not drain (or stuff) a locked death chest. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onInventoryMove(InventoryMoveItemEvent event) {
+        long now = System.currentTimeMillis();
+        Lock source = lockOf(event.getSource());
+        if (source != null && source.locked(now)) {
+            event.setCancelled(true);
+            return;
+        }
+        Lock destination = lockOf(event.getDestination());
+        if (destination != null && destination.locked(now)) {
+            event.setCancelled(true);
         }
     }
 
+    /** A chest placed next to a death chest would merge into a double chest; refuse it. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onChestPlace(BlockPlaceEvent event) {
+        Block placed = event.getBlockPlaced();
+        if (placed.getType() != Material.CHEST) {
+            return;
+        }
+        for (BlockFace face : HORIZONTAL) {
+            if (lockOf(placed.getRelative(face)) != null) {
+                event.setCancelled(true);
+                event.getPlayer().sendMessage(Component.text("You can't place a chest next to a death chest.", NamedTextColor.RED));
+                return;
+            }
+        }
+    }
+
+    /** Explosions would destroy the chest and drop a free chest item; keep death chests intact. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onEntityExplode(EntityExplodeEvent event) {
+        event.blockList().removeIf(block -> lockOf(block) != null);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockExplode(BlockExplodeEvent event) {
+        event.blockList().removeIf(block -> lockOf(block) != null);
+    }
+
+    /** Withers (and any other mob that changes blocks) must not remove a death chest. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onEntityChangeBlock(EntityChangeBlockEvent event) {
+        if (lockOf(event.getBlock()) != null) {
+            event.setCancelled(true);
+        }
+    }
+
+    // ---------------------------------------------------------------- consumption
+
+    private void scheduleChestConsumptionCheck(Inventory inventory, Player player) {
+        org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> checkAndConsumeEmptyChest(inventory, player));
+    }
+
     /**
-     * Handle inventory interactions to check for chest consumption
+     * Remove a single death chest once it is empty. Double chests (legacy merges) are left alone.
      */
+    private void checkAndConsumeEmptyChest(Inventory inventory, Player player) {
+        if (!(inventory.getHolder(false) instanceof Chest chest)) {
+            return;
+        }
+        Lock lock = lockOf(chest);
+        if (lock == null || !inventory.isEmpty()) {
+            return;
+        }
+
+        Location chestLocation = chest.getLocation();
+        Block chestBlock = chestLocation.getBlock();
+        if (chestBlock.getType() != Material.CHEST) {
+            return;
+        }
+        chest.getPersistentDataContainer().remove(ownerKey);
+        chest.getPersistentDataContainer().remove(creationTimeKey);
+        chestBlock.setType(Material.AIR);
+
+        player.sendMessage(Component.text("The death chest has been consumed after retrieving all items.", NamedTextColor.YELLOW));
+        plugin.debugLog("Death chest at " + chestLocation + " was consumed after being emptied by " + player.getName());
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
-    public void onInventoryClick(org.bukkit.event.inventory.InventoryClickEvent event) {
+    public void onInventoryClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) {
             return;
         }
-
-        if (!(event.getInventory().getHolder() instanceof Chest chest)) {
+        Inventory inventory = event.getInventory();
+        if (lockOf(inventory) == null) {
             return;
         }
-
-        if (!isDeathChest(chest)) {
-            return;
-        }
-
-        // Schedule consumption check after the click is processed
-        org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
-            checkAndConsumeEmptyChest(chest, player);
-        });
+        scheduleChestConsumptionCheck(inventory, player);
     }
 
-    /**
-     * Handle inventory close to check for chest consumption
-     */
     @EventHandler(priority = EventPriority.MONITOR)
-    public void onInventoryClose(org.bukkit.event.inventory.InventoryCloseEvent event) {
+    public void onInventoryClose(InventoryCloseEvent event) {
         if (!(event.getPlayer() instanceof Player player)) {
             return;
         }
-
-        if (!(event.getInventory().getHolder() instanceof Chest chest)) {
+        Inventory inventory = event.getInventory();
+        if (lockOf(inventory) == null) {
             return;
         }
-
-        if (!isDeathChest(chest)) {
-            return;
-        }
-
-        // Schedule consumption check after inventory is closed
-        org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
-            checkAndConsumeEmptyChest(chest, player);
-        });
-    }
-
-    /**
-     * Check if a chest is a death chest
-     * @param chest The chest to check
-     * @return true if it's a death chest
-     */
-    private boolean isDeathChest(Chest chest) {
-        return chest.getPersistentDataContainer().has(ownerKey, PersistentDataType.STRING);
-    }
-
-    /**
-     * Prevent any chest items from dropping from death chests
-     * This is a safety net to catch any drops we might have missed
-     */
-    @EventHandler(priority = EventPriority.HIGHEST)
-    public void onItemDrop(org.bukkit.event.entity.ItemSpawnEvent event) {
-        ItemStack item = event.getEntity().getItemStack();
-
-        // Check if this is a chest item being dropped
-        if (item.getType() != Material.CHEST) {
-            return;
-        }
-
-        Location dropLocation = event.getLocation();
-
-        // Check if there was a death chest at this location recently
-        // We'll check a small radius around the drop location
-        for (Location chestLoc : deathChests.keySet()) {
-            if (chestLoc.getWorld().equals(dropLocation.getWorld()) &&
-                chestLoc.distance(dropLocation) < 2.0) {
-
-                // This chest item is likely from a death chest, prevent it from spawning
-                event.setCancelled(true);
-                plugin.debugLog("Prevented chest item drop near death chest location at " + dropLocation);
-                return;
-            }
-        }
-    }
-
-    /**
-     * Additional safety: Prevent death chest blocks from being picked up
-     */
-    @EventHandler(priority = EventPriority.HIGHEST)
-    public void onEntityPickupItem(org.bukkit.event.entity.EntityPickupItemEvent event) {
-        // Only handle player pickups
-        if (!(event.getEntity() instanceof Player player)) {
-            return;
-        }
-
-        ItemStack item = event.getItem().getItemStack();
-
-        // Check if this is a chest item
-        if (item.getType() != Material.CHEST) {
-            return;
-        }
-
-        Location itemLocation = event.getItem().getLocation();
-
-        // Check if this chest item might be from a death chest
-        for (Location chestLoc : deathChests.keySet()) {
-            if (chestLoc.getWorld().equals(itemLocation.getWorld()) &&
-                chestLoc.distance(itemLocation) < 3.0) {
-
-                // Remove the item entity to prevent pickup
-                event.getItem().remove();
-                event.setCancelled(true);
-
-                player.sendMessage(Component.text("Death chest blocks cannot be recovered.", NamedTextColor.RED));
-                plugin.debugLog("Prevented player " + player.getName() + " from picking up death chest item");
-                return;
-            }
-        }
+        scheduleChestConsumptionCheck(inventory, player);
     }
 }

@@ -9,6 +9,7 @@ import org.bukkit.inventory.ItemStack;
 
 import java.util.List;
 import java.util.ArrayList;
+import java.util.logging.Level;
 
 /**
  * Handles player death events and applies the appropriate death mode
@@ -25,7 +26,7 @@ public class DeathHandler implements Listener {
         this.chestManager = chestManager;
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onPlayerDeath(PlayerDeathEvent event) {
         Player player = event.getEntity();
         DeathMode mode = configManager.getDeathMode(player, player.getWorld());
@@ -61,43 +62,40 @@ public class DeathHandler implements Listener {
     }
 
     /**
-     * Handle death chest mode - create chest with player's items
+     * Handle death chest mode - store the drops in owner-locked chest(s).
+     *
+     * <p>Chests are created and verified synchronously inside this event. Only stacks that were
+     * verified to be inside a chest are removed from the drops; everything else stays on the ground.
      */
     private void handleDeathChest(PlayerDeathEvent event) {
         Player player = event.getEntity();
+        if (event.getKeepInventory()) {
+            plugin.getLogger().fine("Keep-inventory already set for " + player.getName() + "; no death chest needed");
+            return;
+        }
         List<ItemStack> drops = new ArrayList<>(event.getDrops());
-
-        // Debug logging
-        plugin.getLogger().info("Death event drops size: " + event.getDrops().size());
-        plugin.getLogger().info("Copied drops size: " + drops.size());
-        for (int i = 0; i < drops.size(); i++) {
-            ItemStack item = drops.get(i);
-            if (item != null) {
-                plugin.getLogger().info("Item " + i + ": " + item.getType() + " x" + item.getAmount());
-            }
-        }
-
-        // Only create chest if there are items to store
-        if (!drops.isEmpty()) {
-            boolean chestCreated = chestManager.createDeathChest(player, player.getLocation(), drops);
-
-            if (chestCreated) {
-                // Clear drops since they're now in the chest
-                event.getDrops().clear();
-
-                // Player loses inventory but items are safe in chest
-                event.setKeepInventory(false);
-                event.setKeepLevel(false);
-
-                plugin.getLogger().fine("Created death chest for " + player.getName() +
-                                       " with " + drops.size() + " item stacks");
-            } else {
-                // Fallback to default behavior if chest creation failed
-                plugin.getLogger().warning("Failed to create death chest for " + player.getName() +
-                                          ", using default death behavior");
-            }
-        } else {
+        if (drops.isEmpty()) {
             plugin.getLogger().fine("No items to store in death chest for " + player.getName());
+            return;
         }
+        plugin.verboseLog("Death event drops size: " + drops.size());
+
+        List<ItemStack> leftovers;
+        try {
+            leftovers = chestManager.storeInDeathChests(player, player.getLocation(), drops);
+        } catch (RuntimeException e) {
+            // Never lose items: leave the vanilla drops untouched.
+            plugin.getLogger().log(Level.SEVERE, "Death chest creation failed for " + player.getName()
+                    + "; leaving items on the ground", e);
+            return;
+        }
+
+        event.getDrops().clear();
+        event.getDrops().addAll(leftovers);
+        event.setKeepInventory(false);
+        event.setKeepLevel(false);
+
+        plugin.getLogger().fine("Death chest for " + player.getName() + ": stored "
+                + (drops.size() - leftovers.size()) + " of " + drops.size() + " stacks");
     }
 }

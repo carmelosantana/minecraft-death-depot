@@ -301,8 +301,8 @@ public class DeathDepotCommand implements CommandExecutor, TabCompleter {
         }
 
         sender.sendMessage(Component.text("Creating test death chest with " + items.size() + " items...", NamedTextColor.YELLOW));
-        boolean success = plugin.getChestManager().createDeathChest(player, player.getLocation(), items);
-        if (success) {
+        List<ItemStack> leftovers = plugin.getChestManager().storeInDeathChests(player, player.getLocation(), items);
+        if (leftovers.size() < items.size()) {
             sender.sendMessage(Component.text("Test death chest created successfully!", NamedTextColor.GREEN));
         } else {
             sender.sendMessage(Component.text("Failed to create test death chest", NamedTextColor.RED));
